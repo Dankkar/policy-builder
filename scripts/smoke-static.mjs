@@ -54,6 +54,25 @@ try {
   assert.ok(await evaluate('!!document.querySelector("[aria-label=\\"Open editor\\"]")'), "Editor did not collapse");
   await evaluate('document.querySelector("[aria-label=\\"Open editor\\"]").click()');
   assert.ok(await evaluate('document.querySelector(".cm-content").innerText.includes("static-smoke-test")'), "Draft was lost when editor reopened");
+  // Search and filters must update both the list and the visible match count.
+  await evaluate(`(() => { const input = document.querySelector('[aria-label="Search resources"]'); const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set; setter.call(input, "net-debug"); input.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+  await sleep(300);
+  assert.ok(await evaluate(`document.querySelector('[data-testid="resource-list"]').innerText.includes("net-debug")`), "Search did not find the matching resource");
+  assert.ok(!(await evaluate(`document.querySelector('[data-testid="resource-list"]').innerText.includes("legacy-agent")`)), "Search did not filter other resources");
+  await evaluate(`document.querySelector('[data-testid="resource-list"] button').click()`);
+  await sleep(300);
+  assert.ok(await evaluate(`Array.from(document.querySelectorAll('button')).some((b) => b.getAttribute('aria-pressed') === 'true' && b.textContent.trim() === 'Resources')`), "Selecting resource did not open Resources tab");
+  assert.ok(await evaluate(`document.querySelector('.cm-content').innerText.includes('net-debug')`), "Selected resource was not available in the editor");
+  await evaluate(`Array.from(document.querySelectorAll('button')).find((b) => b.textContent.trim() === 'Clear').click()`);
+  await sleep(300);
+  assert.ok(await evaluate(`document.querySelector('[data-testid="resource-list"]').innerText.includes("legacy-agent")`), "Clear did not restore resources");
+  await evaluate(`(() => { const select = document.querySelector('[aria-label="Filter outcome"]'); select.value = 'flagged'; select.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await sleep(300);
+  assert.ok(await evaluate(`document.querySelector('[data-testid="resource-list"]').innerText.includes('net-debug')`), "Flagged filter lost a blocked resource");
+  assert.ok(!(await evaluate(`document.querySelector('[data-testid="resource-list"]').innerText.includes('legacy-agent') === false`)), "Flagged filter did not include the second blocked resource");
+  await evaluate(`Array.from(document.querySelectorAll('button')).find((b) => b.textContent.trim() === 'Tiếng Việt').click()`);
+  await sleep(300);
+  assert.ok(await evaluate(`!!document.querySelector('[aria-label="Tìm tài nguyên"]')`), "Language switch did not update search label");
   await sleep(500);
   assert.deepEqual(external, [], `Unexpected external requests: ${external.join(", ")}`);
   console.log("Static app rendered, accepted YAML input, preserved the draft, and made no external page requests during this smoke test.");

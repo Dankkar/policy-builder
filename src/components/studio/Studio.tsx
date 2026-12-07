@@ -481,6 +481,24 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
                         </li>
                       ))}
                     </ul>
+                    {selected.afterYaml && (
+                      <div className="rounded-md border p-2" data-testid="mutation-diff">
+                        <p className="text-xs font-medium">{t("diffTitle")}</p>
+                        {selected.outcome === "blocked" && (
+                          <p className="mt-0.5 text-[11px] font-medium text-audit-ink">{t("hypothetical")}</p>
+                        )}
+                        <div className="mt-1 grid gap-2 sm:grid-cols-2">
+                          <div className="min-w-0">
+                            <p className="text-[11px] text-muted-foreground">{t("beforeYaml")}</p>
+                            <pre className="max-h-40 overflow-auto rounded-sm bg-muted p-1.5 font-mono text-[11px]">{selected.beforeYaml}</pre>
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-[11px] text-muted-foreground">{t("afterYaml")}</p>
+                            <pre className="max-h-40 overflow-auto rounded-sm bg-muted p-1.5 font-mono text-[11px]">{selected.afterYaml}</pre>
+                          </div>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

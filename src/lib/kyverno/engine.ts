@@ -1,4 +1,4 @@
-import { parseAllDocuments } from "yaml";
+import { parseAllDocuments, stringify } from "yaml";
 import { celError, celEval } from "./cel";
 import { glob, isObj, matchPattern, matchSelector, strategicMerge } from "./pattern";
 import type {
@@ -175,6 +175,15 @@ const ruleMatches = (rule: Obj, o: Obj, ns: string, env: Env) =>
 const toAction = (v: unknown): Action => {
   const s = String(v).toLowerCase();
   return s === "enforce" ? "Enforce" : s === "warn" ? "Warn" : "Audit";
+};
+
+/** Secret payloads are never surfaced in result previews. */
+const redactSecrets = (o: Obj): Obj => {
+  if (kindOf(o) !== "Secret") return o;
+  const copy = structuredClone(o);
+  delete copy["data"];
+  delete copy["stringData"];
+  return copy;
 };
 const unsupported = (what: string): RunOut => ({
   status: "error",
@@ -619,6 +628,9 @@ export function runEngine(input: EngineInput): EngineOutput {
       nodeMissing: kind === "Pod" && str(dig(original, "spec", "nodeName")) !== "" && !nodeNames.has(str(dig(original, "spec", "nodeName"))),
       labels: labelsOf(original),
       owners: list(dig(original, "metadata", "ownerReferences")).filter(isObj).map((owner) => ({ kind: str(owner["kind"]), name: str(owner["name"]) })),
+      ...(results.some((r) => r.status === "mutated")
+        ? { beforeYaml: stringify(redactSecrets(original)), afterYaml: stringify(redactSecrets(current)) }
+        : {}),
     };
   });
 

@@ -374,3 +374,62 @@ spec:
     expect(resource?.mutated).toBe(true);
   });
 });
+
+describe("Before/after mutation preview", () => {
+  const MUTATE_LABEL = `apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: add-team
+spec:
+  rules:
+    - name: add-team
+      match:
+        any:
+          - resources:
+              kinds: [Pod, Secret]
+      mutate:
+        patchStrategicMerge:
+          metadata:
+            labels:
+              team: platform
+`;
+  const POD = `apiVersion: v1
+kind: Pod
+metadata:
+  name: web
+  namespace: shop
+spec:
+  containers:
+    - name: app
+      image: nginx:1.2
+`;
+  const SECRET = `apiVersion: v1
+kind: Secret
+metadata:
+  name: db-creds
+  namespace: shop
+type: Opaque
+data:
+  password: c3VwZXItc2VjcmV0LXZhbHVl
+`;
+
+  it("exposes redacted before/after YAML only when the object changed", () => {
+    const out = runEngine({ policy: MUTATE_LABEL, resources: `${POD}\n---\n${SECRET}`, context: "" });
+    if (!out.ok) throw new Error(out.errors.map((e) => e.message.en).join("; "));
+    const web = out.evaluation.resources.find((r) => r.name === "web");
+    expect(web?.afterYaml).toContain("team: platform");
+    expect(web?.beforeYaml).not.toContain("team: platform");
+    const secret = out.evaluation.resources.find((r) => r.name === "db-creds");
+    expect(secret?.afterYaml).toBeDefined();
+    expect(secret?.afterYaml).not.toContain("c3VwZXItc2VjcmV0LXZhbHVl");
+    expect(secret?.afterYaml).not.toMatch(/^data:/m);
+  });
+
+  it("leaves beforeYaml/afterYaml unset for unchanged resources", () => {
+    const out = runEngine({ policy: MUTATE_LABEL, resources: SAMPLE_RESOURCES, context: SAMPLE_CONTEXT });
+    if (!out.ok) throw new Error(out.errors.map((e) => e.message.en).join("; "));
+    const untouched = out.evaluation.resources.filter((r) => !r.mutated);
+    expect(untouched.length).toBeGreaterThan(0);
+    for (const r of untouched) expect(r.afterYaml).toBeUndefined();
+  });
+});

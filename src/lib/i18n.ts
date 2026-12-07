@@ -68,6 +68,10 @@ export const DICT = {
   secretNote: l("Secret: chỉ metadata (tên, key) được dùng để khớp; giá trị data không bao giờ hiển thị trong kết quả.", "Secrets: only metadata (name, keys) is used for matching; data values are never shown in results."),
   incRun: l("Một số rule/policy chưa được mô phỏng, nên kết quả có thể chưa đầy đủ.", "Some rules or policies are not simulated yet, so results may be incomplete."),
   incRules: l("rule chưa mô phỏng", "not simulated"),
+  diffTitle: l("Thay đổi mô phỏng", "Simulated change"),
+  beforeYaml: l("Trước", "Before"),
+  afterYaml: l("Sau (giả định)", "After (simulated)"),
+  hypothetical: l("Tài nguyên bị chặn nên đối tượng sau chỉ là giả định, không được tạo trong cluster.", "The resource is blocked, so the after object is hypothetical and would never be created."),
 } as const;
 
 export type DictKey = keyof typeof DICT;

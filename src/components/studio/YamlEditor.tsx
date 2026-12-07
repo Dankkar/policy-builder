@@ -22,6 +22,7 @@ export default function YamlEditor({
   label,
   reveal,
   revealRule,
+  revealLine,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -29,6 +30,7 @@ export default function YamlEditor({
   label: string;
   reveal?: { resource: Pick<ResourceResult, "kind" | "name" | "namespace">; request: number } | null;
   revealRule?: (RuleIdentity & { request: number }) | null;
+  revealLine?: { line: number; request: number } | null;
 }) {
   const [view, setView] = useState<EditorView | null>(null);
   const save = useRef(onSave);
@@ -56,13 +58,19 @@ export default function YamlEditor({
   useEffect(() => {
     if (!view) return;
     const text = view.state.doc.toString();
-    const offset = reveal ? findResourceOffset(text, reveal.resource) : revealRule ? findRuleOffset(text, revealRule) : null;
+    let offset: number | null = null;
+    if (reveal) offset = findResourceOffset(text, reveal.resource);
+    else if (revealRule) offset = findRuleOffset(text, revealRule);
+    else if (revealLine) {
+      const lineNo = Math.min(Math.max(1, revealLine.line), view.state.doc.lines);
+      offset = view.state.doc.line(lineNo).from;
+    }
     if (offset === null || offset === undefined) return;
     view.dispatch({
       selection: { anchor: offset },
       effects: EditorView.scrollIntoView(offset, { y: "center" }),
     });
-  }, [view, reveal, revealRule]);
+  }, [view, reveal, revealRule, revealLine]);
 
   return (
     <CodeMirror

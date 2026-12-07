@@ -1,7 +1,10 @@
-import type { EngineInput, L } from "./kyverno/types";
+import type { EngineInput, L, Source } from "./kyverno/types";
+import type { WorkspaceEntry } from "./workspace";
 
 export const WORKSPACE_VERSION = 1;
 export const WORKSPACE_KIND = "policy-builder-workspace";
+
+const VALID_ROLES = new Set<Source>(["policy", "resources", "context"]);
 
 export interface WorkspaceFile {
   version: typeof WORKSPACE_VERSION;
@@ -9,21 +12,61 @@ export interface WorkspaceFile {
   exportedAt: string;
   drafts: EngineInput;
   disabledPolicies: string[];
+  files?: WorkspaceEntry[];
 }
 
 export type ParseResult = { ok: true; data: WorkspaceFile } | { ok: false; error: L };
 
 const l = (vi: string, en: string): L => ({ vi, en });
 
-export function serializeWorkspace(drafts: EngineInput, disabledPolicies: readonly string[]): string {
+export function serializeWorkspace(
+  drafts: EngineInput,
+  disabledPolicies: readonly string[],
+  files?: readonly WorkspaceEntry[],
+): string {
   const file: WorkspaceFile = {
     version: WORKSPACE_VERSION,
     kind: WORKSPACE_KIND,
     exportedAt: new Date().toISOString(),
     drafts: { policy: drafts.policy, resources: drafts.resources, context: drafts.context },
     disabledPolicies: [...disabledPolicies],
+    ...(files ? { files: files.map((entry) => ({ ...entry })) } : {}),
   };
   return `${JSON.stringify(file, null, 2)}\n`;
+}
+
+function parseWorkspaceEntries(raw: unknown): { ok: true; entries: WorkspaceEntry[] } | { ok: false; error: L } {
+  if (!Array.isArray(raw)) {
+    return { ok: false, error: l("Trường files không hợp lệ.", "The files field is invalid.") };
+  }
+  const seen = new Set<string>();
+  const entries: WorkspaceEntry[] = [];
+  for (const item of raw) {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) {
+      return { ok: false, error: l("Một mục trong files không hợp lệ.", "An entry in files is invalid.") };
+    }
+    const rec = item as Record<string, unknown>;
+    const path = rec["path"];
+    const role = rec["role"];
+    const content = rec["content"];
+    const enabled = rec["enabled"];
+    if (
+      typeof path !== "string" ||
+      !path.trim() ||
+      typeof role !== "string" ||
+      !VALID_ROLES.has(role as Source) ||
+      typeof content !== "string" ||
+      typeof enabled !== "boolean"
+    ) {
+      return { ok: false, error: l("Cấu trúc tệp trong workspace không hợp lệ.", "A file entry in the workspace is malformed.") };
+    }
+    if (seen.has(path)) {
+      return { ok: false, error: l(`Trùng đường dẫn tệp "${path}" trong workspace.`, `Duplicate file path "${path}" in workspace.`) };
+    }
+    seen.add(path);
+    entries.push({ path, role: role as Source, content, enabled });
+  }
+  return { ok: true, entries };
 }
 
 /** Parse and validate a workspace file. Malformed or unsupported input is reported, never applied. */
@@ -58,6 +101,12 @@ export function parseWorkspace(text: string): ParseResult {
   if (disabled !== undefined && (!Array.isArray(disabled) || disabled.some((x) => typeof x !== "string"))) {
     return { ok: false, error: l("Trường disabledPolicies không hợp lệ.", "The disabledPolicies field is invalid.") };
   }
+  let parsedFiles: WorkspaceEntry[] | undefined;
+  if (f["files"] !== undefined) {
+    const res = parseWorkspaceEntries(f["files"]);
+    if (!res.ok) return res;
+    parsedFiles = res.entries;
+  }
   return {
     ok: true,
     data: {
@@ -66,6 +115,7 @@ export function parseWorkspace(text: string): ParseResult {
       exportedAt: typeof f["exportedAt"] === "string" ? f["exportedAt"] : "",
       drafts: { policy: d["policy"], resources: d["resources"], context: d["context"] } as EngineInput,
       disabledPolicies: Array.isArray(disabled) ? disabled : [],
+      ...(parsedFiles ? { files: parsedFiles } : {}),
     },
   };
 }

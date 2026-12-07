@@ -27,6 +27,34 @@ describe("workspace file", () => {
     expect(parseWorkspace(JSON.stringify({ kind: WORKSPACE_KIND, version: 99, drafts })).ok).toBe(false);
   });
 
+  it("round-trips multi-file entries when present and validates files schema", () => {
+    const files = [
+      { path: "policies/a.yaml", role: "policy" as const, content: "kind: ClusterPolicy\n", enabled: true },
+      { path: "apps/pod.yaml", role: "resources" as const, content: "kind: Pod\n", enabled: false },
+    ];
+    const text = serializeWorkspace(drafts, ["ClusterPolicy/extra"], files);
+    const out = parseWorkspace(text);
+    expect(out.ok).toBe(true);
+    if (out.ok) {
+      expect(out.data.files).toEqual(files);
+    }
+
+    expect(parseWorkspace(JSON.stringify({ kind: WORKSPACE_KIND, version: WORKSPACE_VERSION, drafts, files: "bad" })).ok).toBe(false);
+    expect(
+      parseWorkspace(
+        JSON.stringify({
+          kind: WORKSPACE_KIND,
+          version: WORKSPACE_VERSION,
+          drafts,
+          files: [
+            { path: "a.yaml", role: "policy", content: "", enabled: true },
+            { path: "a.yaml", role: "policy", content: "", enabled: false },
+          ],
+        }),
+      ).ok,
+    ).toBe(false);
+  });
+
   it("rejects missing or mistyped draft fields", () => {
     expect(parseWorkspace(JSON.stringify({ kind: WORKSPACE_KIND, version: WORKSPACE_VERSION, drafts: { policy: 1, resources: "", context: "" } })).ok).toBe(false);
     expect(parseWorkspace(JSON.stringify({ kind: WORKSPACE_KIND, version: WORKSPACE_VERSION })).ok).toBe(false);

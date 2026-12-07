@@ -1,13 +1,33 @@
 import { ClientOnly } from "@tanstack/react-router";
-import { Play, PanelLeftClose, PanelLeftOpen, Database, Server, Globe, BarChart3, Boxes, RotateCcw, FolderOpen, Download, Upload } from "lucide-react";
+import { Play, PanelLeftClose, PanelLeftOpen, Database, Server, Globe, BarChart3, Boxes, RotateCcw, FolderOpen, Download, Upload, ChevronDown, FileCode2, FilePlus2 } from "lucide-react";
 import { workloadIcon } from "@/lib/kyverno/workload-icon";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { makeT, type DictKey } from "@/lib/i18n";
 import { evaluateWithEngine } from "@/lib/engines";
 import { filterPolicyDocs, listPolicies } from "@/lib/kyverno/engine";
-import { mergeIntoBuffer, reviewImport, type ImportedFile, type ReviewItem } from "@/lib/import";
+import { reviewImport, type ImportedFile, type ReviewItem } from "@/lib/import";
+import {
+  addWorkspaceFile,
+  applyImportReview,
+  compileWorkspace,
+  createDefaultWorkspace,
+  DEFAULT_PATHS,
+  deleteWorkspaceFile,
+  findFileForResource,
+  findFileForRule,
+  isWorkspaceDirty,
+  mapLineToFile,
+  nextUntitledPath,
+  policySourceMap,
+  renameWorkspaceFile,
+  setWorkspaceFileRole,
+  toggleWorkspaceFile,
+  updateWorkspaceFileContent,
+  type WorkspaceEntry,
+} from "@/lib/workspace";
 import { parseWorkspace, serializeWorkspace } from "@/lib/workspace-file";
 import { checkInputSize, RunCoordinator } from "@/lib/run-coordinator";
 import { SAMPLE_CONTEXT, SAMPLE_RESOURCES, TEMPLATES } from "@/lib/kyverno/samples";
@@ -23,6 +43,7 @@ import type {
 } from "@/lib/kyverno/types";
 import { cn } from "@/lib/utils";
 import { ACTION_LABEL, OUTCOME_META, OUTCOMES, Panel, SceneBoundary, Segmented, STATUS_META, TYPE_LABEL, webglSupported } from "./parts";
+import { WorkspaceFiles } from "./WorkspaceFiles";
 
 const ClusterScene = lazy(() => import("@/components/scene/ClusterScene"));
 const YamlEditor = lazy(() => import("./YamlEditor"));
@@ -32,6 +53,12 @@ const INITIAL: EngineInput = {
   resources: SAMPLE_RESOURCES,
   context: SAMPLE_CONTEXT,
 };
+const DEFAULT_FILES: WorkspaceEntry[] = createDefaultWorkspace(INITIAL);
+
+interface MappedError extends EngineError {
+  filePath?: string;
+  localLine?: number;
+}
 
 const SOURCES: Source[] = ["policy", "resources", "context"];
 const BAR: Record<Outcome, string> = {
@@ -70,18 +97,21 @@ interface Props {
 export function Studio({ lang, mode, onLang, onMode }: Props) {
   const t = useMemo(() => makeT(lang), [lang]);
   const learn = mode === "learn";
-  const [drafts, setDrafts] = useState<EngineInput>(INITIAL);
-  const [applied, setApplied] = useState<EngineInput>(INITIAL);
+  const [files, setFiles] = useState<WorkspaceEntry[]>(() => createDefaultWorkspace(INITIAL));
+  const [appliedFiles, setAppliedFiles] = useState<WorkspaceEntry[]>(() => createDefaultWorkspace(INITIAL));
+  const [activePaths, setActivePaths] = useState<Record<Source, string>>({ ...DEFAULT_PATHS });
+  const [explorerOpen, setExplorerOpen] = useState(false);
   const [evaluation, setEvaluation] = useState<Evaluation | null>(() => {
     const out = safeRun(INITIAL);
     return out.ok ? out.evaluation : null;
   });
-  const [errors, setErrors] = useState<EngineError[]>([]);
+  const [errors, setErrors] = useState<MappedError[]>([]);
   const [revision, setRevision] = useState(0);
   const [tab, setTab] = useState<Source>("policy");
   const [selectedId, setSelectedId] = useState<string | null>(() => mostSevere(evaluation?.resources ?? []));
   const [reveal, setReveal] = useState<{ resource: Pick<ResourceResult, "kind" | "name" | "namespace">; request: number } | null>(null);
   const [revealRule, setRevealRule] = useState<{ policy: string; rule: string; request: number } | null>(null);
+  const [revealLine, setRevealLine] = useState<{ line: number; request: number } | null>(null);
   const [editorOpen, setEditorOpen] = useState(true);
   const [editorWidth, setEditorWidth] = useState(42);
   const [query, setQuery] = useState("");
@@ -96,11 +126,13 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
   const [disabledPolicies, setDisabledPolicies] = useState<ReadonlySet<string>>(new Set());
   const [review, setReview] = useState<ReviewItem[] | null>(null);
   const [reviewChecked, setReviewChecked] = useState<ReadonlySet<string>>(new Set());
-  const fileInput = useRef<HTMLInputElement>(null);
+  const [replaceDefaults, setReplaceDefaults] = useState(true);
+  const yamlFileInput = useRef<HTMLInputElement>(null);
+  const folderInput = useRef<HTMLInputElement>(null);
   const importContents = useRef(new Map<string, string>());
   const wsInput = useRef<HTMLInputElement>(null);
-  const latest = useRef(drafts);
-  latest.current = drafts;
+  const latestFiles = useRef(files);
+  latestFiles.current = files;
 
   const onFilesPicked = async (list: FileList | null) => {
     if (!list?.length) return;
@@ -117,25 +149,48 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
     const items = reviewImport(picked);
     setReview(items);
     setReviewChecked(new Set(items.map((i) => i.path)));
+    setReplaceDefaults(true);
   };
 
-  const confirmReview = () => {
+  const confirmReview = (runNow: boolean) => {
     if (!review) return;
-    const next = { ...latest.current };
-    const byRole: Record<Source, { path: string; content: string }[]> = { policy: [], resources: [], context: [] };
+    const additions: { path: string; role: Source; content: string }[] = [];
     for (const item of review) {
       if (!reviewChecked.has(item.path)) continue;
       const content = importContents.current.get(item.path);
       if (content == null) continue;
-      byRole[item.role].push({ path: item.path, content });
+      additions.push({ path: item.path, role: item.role, content });
     }
-    for (const s of SOURCES) next[s] = mergeIntoBuffer(next[s], byRole[s]);
-    setDrafts(next);
+    if (!additions.length) {
+      setReview(null);
+      return;
+    }
+    const nextFiles = applyImportReview(latestFiles.current, additions, {
+      replaceUntouchedDefaults: replaceDefaults,
+      defaults: DEFAULT_FILES,
+    });
+    const firstByRole = new Map<Source, string>();
+    for (const item of additions) {
+      if (!firstByRole.has(item.role)) firstByRole.set(item.role, item.path);
+    }
+    setFiles(nextFiles);
+    setActivePaths((prev) => {
+      const updated = { ...prev };
+      for (const [role, path] of firstByRole) updated[role] = path;
+      return updated;
+    });
+    const firstAddition = additions[0];
+    if (firstAddition) setTab(firstAddition.role);
+    setExplorerOpen(true);
     setReview(null);
+    if (runNow) applyFiles(nextFiles, disabledPolicies);
   };
 
   const exportWorkspace = () => {
-    const blob = new Blob([serializeWorkspace(latest.current, [...disabledPolicies])], { type: "application/json" });
+    const compiled = compileWorkspace(latestFiles.current);
+    const blob = new Blob([serializeWorkspace(compiled.input, [...disabledPolicies], latestFiles.current)], {
+      type: "application/json",
+    });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -153,8 +208,17 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
       return;
     }
     const nextDisabled = new Set(out.data.disabledPolicies);
-    setDrafts(out.data.drafts);
-    if (applyWith(out.data.drafts, nextDisabled)) setDisabledPolicies(nextDisabled);
+    const nextFiles = out.data.files?.length ? out.data.files : createDefaultWorkspace(out.data.drafts);
+    const firstPath = (role: Source) => nextFiles.find((entry) => entry.role === role)?.path ?? DEFAULT_PATHS[role];
+    setFiles(nextFiles);
+    setActivePaths({
+      policy: firstPath("policy"),
+      resources: firstPath("resources"),
+      context: firstPath("context"),
+    });
+    const hasMulti = SOURCES.some((role) => nextFiles.filter((entry) => entry.role === role).length > 1);
+    setExplorerOpen(hasMulti);
+    if (applyFiles(nextFiles, nextDisabled)) setDisabledPolicies(nextDisabled);
   };
 
   useEffect(() => {
@@ -162,21 +226,31 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
   }, [lang]);
 
   const runs = useRef(new RunCoordinator());
-  const applyWith = (next: EngineInput, disabled: ReadonlySet<string>): boolean => {
+  const applyFiles = (nextFiles: WorkspaceEntry[], disabled: ReadonlySet<string>): boolean => {
     const runId = runs.current.begin();
-    const tooBig = checkInputSize(next);
+    const compiled = compileWorkspace(nextFiles);
+    const tooBig = checkInputSize(compiled.input);
     if (tooBig) {
       setErrors([{ source: "policy", message: tooBig }]);
       return false;
     }
-    const out = safeRun({ ...next, policy: filterPolicyDocs(next.policy, disabled) });
+    const out = safeRun({ ...compiled.input, policy: filterPolicyDocs(compiled.input.policy, disabled) });
     if (!runs.current.isCurrent(runId)) return false;
     if (!out.ok) {
-      setErrors(out.errors);
+      const mapped: MappedError[] = out.errors.map((e) => {
+        const hit = mapLineToFile(compiled.spans[e.source], e.line);
+        if (!hit) return e;
+        return {
+          ...e,
+          filePath: hit.path,
+          ...(hit.line !== undefined ? { localLine: hit.line } : {}),
+        };
+      });
+      setErrors(mapped);
       return false;
     }
     setErrors([]);
-    setApplied(next);
+    setAppliedFiles(nextFiles);
     setEvaluation(out.evaluation);
     setRevision((r) => r + 1);
     setSelectedId((prev) =>
@@ -184,28 +258,77 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
     );
     return true;
   };
-  const apply = (next: EngineInput) => applyWith(next, disabledPolicies);
+  const apply = (nextFiles: WorkspaceEntry[]) => applyFiles(nextFiles, disabledPolicies);
   const togglePolicy = (key: string) => {
     const next = new Set(disabledPolicies);
     if (next.has(key)) next.delete(key);
     else next.add(key);
-    if (applyWith(latest.current, next)) setDisabledPolicies(next);
+    if (applyFiles(latestFiles.current, next)) setDisabledPolicies(next);
+  };
+
+  const resetWorkspace = () => {
+    if (dirty && !window.confirm(t("resetConfirm"))) return;
+    const next = createDefaultWorkspace(INITIAL);
+    const empty = new Set<string>();
+    setFiles(next);
+    setActivePaths({ ...DEFAULT_PATHS });
+    setDisabledPolicies(empty);
+    setExplorerOpen(false);
+    setReview(null);
+    setTemplate(TEMPLATES[0]?.id ?? "");
+    setTab("policy");
+    applyFiles(next, empty);
+  };
+
+  const addFileInTab = () => {
+    const path = nextUntitledPath(latestFiles.current, tab);
+    const next = addWorkspaceFile(latestFiles.current, { path, role: tab, content: "", enabled: true });
+    setFiles(next);
+    setActivePaths((prev) => ({ ...prev, [tab]: path }));
+    setExplorerOpen(true);
+  };
+
+  const jumpToResource = (resource: Pick<ResourceResult, "kind" | "name" | "namespace">) => {
+    const targetPath = findFileForResource(latestFiles.current, resource);
+    setTab("resources");
+    if (targetPath) setActivePaths((prev) => ({ ...prev, resources: targetPath }));
+    setEditorOpen(true);
+    setRevealRule(null);
+    setRevealLine(null);
+    setReveal((previous) => ({ resource, request: (previous?.request ?? 0) + 1 }));
+  };
+
+  const jumpToRule = (policy: string, rule: string) => {
+    const targetPath = findFileForRule(latestFiles.current, { policy, rule });
+    setTab("policy");
+    if (targetPath) setActivePaths((prev) => ({ ...prev, policy: targetPath }));
+    setEditorOpen(true);
+    setReveal(null);
+    setRevealLine(null);
+    setRevealRule((previous) => ({ policy, rule, request: (previous?.request ?? 0) + 1 }));
   };
 
   const selectResource = (id: string) => {
     setSelectedId(id);
     const resource = evaluation?.resources.find((item) => item.id === id);
     if (resource) {
-      setTab("resources");
-      setEditorOpen(true);
       setFocusRequest((v) => v + 1);
-      setReveal((previous) => ({ resource, request: (previous?.request ?? 0) + 1 }));
+      jumpToResource(resource);
     }
   };
 
-  const dirty = SOURCES.some((s) => drafts[s] !== applied[s]);
+  const dirty = useMemo(() => isWorkspaceDirty(files, appliedFiles), [files, appliedFiles]);
+  const roleFiles = useMemo(() => files.filter((f) => f.role === tab), [files, tab]);
+  const activeFile = roleFiles.find((f) => f.path === activePaths[tab]) ?? roleFiles[0] ?? null;
+  const errorPaths = useMemo(
+    () => new Set(errors.map((e) => e.filePath).filter((p): p is string => Boolean(p))),
+    [errors],
+  );
   const hasWebgl = useMemo(() => (typeof document !== "undefined" ? webglSupported() : false), []);
-  const allPolicies = useMemo(() => listPolicies(applied.policy), [applied.policy]);
+  const appliedCompiled = useMemo(() => compileWorkspace(appliedFiles), [appliedFiles]);
+  const allPolicies = useMemo(() => listPolicies(appliedCompiled.input.policy), [appliedCompiled.input.policy]);
+  const policyFilesCount = useMemo(() => files.filter((f) => f.role === "policy").length, [files]);
+  const sourceByPolicy = useMemo(() => policySourceMap(appliedFiles), [appliedFiles]);
   const resources = evaluation?.resources ?? [];
   const score = evaluation?.score;
   const selected = resources.find((r) => r.id === selectedId) ?? null;
@@ -268,10 +391,77 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
               {editorOpen ? <PanelLeftClose /> : <PanelLeftOpen />}
             </Button>
             {editorOpen && <label className="hidden min-w-0 flex-1 items-center gap-2 text-xs text-muted-foreground lg:flex">
-              <span>{lang === "vi" ? "Độ rộng" : "Width"}</span>
+              <span className="whitespace-nowrap">{lang === "vi" ? "Độ rộng" : "Width"}</span>
               <input aria-label={lang === "vi" ? "Độ rộng editor" : "Editor width"} type="range" min="25" max="60" value={editorWidth} onChange={(e) => setEditorWidth(Number(e.target.value))} className="w-full" />
-              <button type="button" className="underline" onClick={() => setEditorWidth(42)}>Reset</button>
+              <button type="button" className="shrink-0 underline" onClick={() => setEditorWidth(42)}>Reset</button>
             </label>}
+            <div className={cn("shrink-0", !editorOpen && "ml-auto")}>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button size="sm" variant="outline" className="h-8 gap-1.5" data-testid="workspace-menu">
+                    <FolderOpen className="size-3.5" />
+                    {t("wsMenu")}
+                    <ChevronDown className="size-3 opacity-70" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-56">
+                  <DropdownMenuItem onSelect={() => yamlFileInput.current?.click()}>
+                    <FileCode2 className="mr-2 size-4" />
+                    {t("importYamlFiles")}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => folderInput.current?.click()}>
+                    <FolderOpen className="mr-2 size-4" />
+                    {t("importFolder")}
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => wsInput.current?.click()}>
+                    <Upload className="mr-2 size-4" />
+                    {t("openWs")}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={exportWorkspace}>
+                    <Download className="mr-2 size-4" />
+                    {t("saveWs")}
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={resetWorkspace}>
+                    <RotateCcw className="mr-2 size-4" />
+                    {t("resetWs")}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+            <input
+              ref={yamlFileInput}
+              type="file"
+              multiple
+              accept=".yaml,.yml"
+              className="hidden"
+              onChange={(e) => {
+                void onFilesPicked(e.target.files);
+                e.target.value = "";
+              }}
+            />
+            <input
+              ref={folderInput}
+              type="file"
+              multiple
+              className="hidden"
+              {...({ webkitdirectory: "" } as Record<string, string>)}
+              onChange={(e) => {
+                void onFilesPicked(e.target.files);
+                e.target.value = "";
+              }}
+            />
+            <input
+              ref={wsInput}
+              type="file"
+              accept=".json,application/json"
+              className="hidden"
+              onChange={(e) => {
+                void onWorkspacePicked(e.target.files);
+                e.target.value = "";
+              }}
+            />
           </div>
           <div id="editor-content" className={editorOpen ? "space-y-3" : "hidden"}>
           {learn && (
@@ -300,14 +490,19 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
                     if (!tpl) return;
                     setTemplate(id);
                     setTab("policy");
-                    const next = { ...latest.current, policy: tpl.yaml };
+                    const nonPolicy = latestFiles.current.filter((entry) => entry.role !== "policy");
+                    const nextFiles: WorkspaceEntry[] = [
+                      { path: DEFAULT_PATHS.policy, role: "policy", content: tpl.yaml, enabled: true },
+                      ...nonPolicy,
+                    ];
                     const empty = new Set<string>();
-                    setDrafts(next);
+                    setFiles(nextFiles);
+                    setActivePaths((prev) => ({ ...prev, policy: DEFAULT_PATHS.policy }));
                     setDisabledPolicies(empty);
-                    applyWith(next, empty);
+                    applyFiles(nextFiles, empty);
                   }}
                 >
-                  <SelectTrigger aria-label={t("examples")} className="h-8 w-[220px] max-w-full text-xs">
+                  <SelectTrigger aria-label={t("examples")} className="h-8 w-[200px] max-w-full text-xs">
                     <SelectValue placeholder={t("examples")} />
                   </SelectTrigger>
                   <SelectContent>
@@ -318,41 +513,7 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
                     ))}
                   </SelectContent>
                 </Select>
-                <Button size="sm" variant="outline" className="h-8" onClick={() => fileInput.current?.click()}>
-                  <FolderOpen />
-                  {t("importBtn")}
-                </Button>
-                <input
-                  ref={fileInput}
-                  type="file"
-                  multiple
-                  accept=".yaml,.yml"
-                  className="hidden"
-                  {...({ webkitdirectory: "" } as Record<string, string>)}
-                  onChange={(e) => {
-                    void onFilesPicked(e.target.files);
-                    e.target.value = "";
-                  }}
-                />
-                <Button size="sm" variant="outline" className="h-8" onClick={exportWorkspace} title={t("exportWs")}>
-                  <Download />
-                  {t("exportWs")}
-                </Button>
-                <Button size="sm" variant="outline" className="h-8" onClick={() => wsInput.current?.click()} title={t("importWs")}>
-                  <Upload />
-                  {t("importWs")}
-                </Button>
-                <input
-                  ref={wsInput}
-                  type="file"
-                  accept=".json,application/json"
-                  className="hidden"
-                  onChange={(e) => {
-                    void onWorkspacePicked(e.target.files);
-                    e.target.value = "";
-                  }}
-                />
-                <Button size="sm" className="h-8" onClick={() => apply(latest.current)}>
+                <Button size="sm" className="h-8" onClick={() => apply(latestFiles.current)}>
                   <Play />
                   {t("save")}
                 </Button>
@@ -400,18 +561,67 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
                     </li>
                   ))}
                 </ul>
-                <div className="mt-2 flex gap-2">
-                  <Button size="sm" className="h-8" onClick={confirmReview}>
-                    {t("importConfirm")}
+                <label className="mt-2 inline-flex items-center gap-1.5 text-xs text-accent-foreground">
+                  <input
+                    type="checkbox"
+                    checked={replaceDefaults}
+                    onChange={(e) => setReplaceDefaults(e.target.checked)}
+                  />
+                  {t("replaceDefaults")}
+                </label>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Button size="sm" className="h-8" onClick={() => confirmReview(true)}>
+                    {t("importAddRun")}
                   </Button>
-                  <Button size="sm" variant="outline" className="h-8" onClick={() => setReview(null)}>
+                  <Button size="sm" variant="outline" className="h-8" onClick={() => confirmReview(false)}>
+                    {t("importAddDraft")}
+                  </Button>
+                  <Button size="sm" variant="ghost" className="h-8" onClick={() => setReview(null)}>
                     {t("importCancel")}
                   </Button>
                 </div>
               </div>
             )}
+            <WorkspaceFiles
+              role={tab}
+              entries={files}
+              appliedEntries={appliedFiles}
+              activePath={activeFile?.path ?? null}
+              open={explorerOpen}
+              errorPaths={errorPaths}
+              lang={lang}
+              t={t}
+              onToggleOpen={() => setExplorerOpen((open) => !open)}
+              onSelect={(path) => setActivePaths((prev) => ({ ...prev, [tab]: path }))}
+              onAdd={addFileInTab}
+              onToggleEnabled={(path) => {
+                const next = toggleWorkspaceFile(latestFiles.current, path);
+                setFiles(next);
+                applyFiles(next, disabledPolicies);
+              }}
+              onChangeRole={(path, nextRole) => {
+                const next = setWorkspaceFileRole(latestFiles.current, path, nextRole);
+                setFiles(next);
+                setActivePaths((prev) => ({ ...prev, [nextRole]: path }));
+                const changed = next.find((entry) => entry.path === path);
+                if (changed?.enabled) applyFiles(next, disabledPolicies);
+              }}
+              onRename={(oldPath, newPath) => {
+                const res = renameWorkspaceFile(latestFiles.current, oldPath, newPath);
+                if (!res.ok) return res;
+                setFiles(res.entries);
+                setActivePaths((prev) => (prev[tab] === oldPath ? { ...prev, [tab]: res.path } : prev));
+                return { ok: true, path: res.path };
+              }}
+              onDelete={(path) => {
+                const wasEnabled = latestFiles.current.find((entry) => entry.path === path)?.enabled ?? false;
+                const next = deleteWorkspaceFile(latestFiles.current, path);
+                setFiles(next);
+                if (wasEnabled) applyFiles(next, disabledPolicies);
+              }}
+            />
             <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b bg-muted px-3 py-1.5 text-xs">
-              <p className="truncate text-muted-foreground">{learn ? t(`hint_${tab}`) : `${tab}.yaml`}</p>
+              <p className="truncate text-muted-foreground">{learn ? t(`hint_${tab}`) : (activeFile?.path ?? `${tab}.yaml`)}</p>
               <p data-testid="save-state" className={cn("shrink-0 font-medium", dirty ? "text-audit-ink" : "text-allow")}>
                 {dirty ? t("unsaved") : t("applied")}
               </p>
@@ -420,32 +630,63 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
               <p className="border-b bg-muted px-3 py-1 text-[11px] text-muted-foreground">{t("secretNote")}</p>
             )}
             <div className={cn("h-[460px]", learn ? "lg:h-[calc(100vh-19.5rem)]" : "lg:h-[calc(100vh-12rem)]", "lg:min-h-[380px]")}>
-              <ClientOnly fallback={null}>
-                <Suspense
-                  fallback={<p className="p-3 text-sm text-muted-foreground">{t("loadingEditor")}</p>}
-                >
-                  <YamlEditor
-                    key={tab}
-                    reveal={tab === "resources" ? reveal : null}
-                    revealRule={tab === "policy" ? revealRule : null}
-                    label={t(`tab_${tab}`)}
-                    value={drafts[tab]}
-                    onChange={(value) => setDrafts((d) => ({ ...d, [tab]: value }))}
-                    onSave={() => apply(latest.current)}
-                  />
-                </Suspense>
-              </ClientOnly>
+              {activeFile ? (
+                <ClientOnly fallback={null}>
+                  <Suspense
+                    fallback={<p className="p-3 text-sm text-muted-foreground">{t("loadingEditor")}</p>}
+                  >
+                    <YamlEditor
+                      key={`${tab}:${activeFile.path}`}
+                      reveal={tab === "resources" ? reveal : null}
+                      revealRule={tab === "policy" ? revealRule : null}
+                      revealLine={revealLine}
+                      label={t(`tab_${tab}`)}
+                      value={activeFile.content}
+                      onChange={(value) => setFiles((prev) => updateWorkspaceFileContent(prev, activeFile.path, value))}
+                      onSave={() => apply(latestFiles.current)}
+                    />
+                  </Suspense>
+                </ClientOnly>
+              ) : (
+                <div className="flex h-full flex-col items-center justify-center gap-2 p-4 text-center text-xs text-muted-foreground">
+                  <p>{t("noFilesInTab")}</p>
+                  <Button size="sm" variant="outline" onClick={addFileInTab}>
+                    <FilePlus2 className="size-3.5" />
+                    {t("newFile")}
+                  </Button>
+                </div>
+              )}
             </div>
             {errors.length > 0 && (
               <div role="alert" className="border-t border-block/40 bg-block/10 px-3 py-2 text-xs">
                 <p className="font-medium text-block">{t("errTitle")}</p>
                 <ul className="mt-1 space-y-0.5">
-                  {errors.map((e, i) => (
-                    <li key={i} className="font-mono">
-                      {t(`tab_${e.source}`)}
-                      {e.line ? ` (${t("line")} ${e.line})` : ""}: {e.message[lang]}
-                    </li>
-                  ))}
+                  {errors.map((e, i) => {
+                    const lineNum = e.localLine ?? e.line;
+                    const text = `${t(`tab_${e.source}`)}${e.filePath ? ` · ${e.filePath}` : ""}${lineNum ? ` (${t("line")} ${lineNum})` : ""}: ${e.message[lang]}`;
+                    return (
+                      <li key={i} className="font-mono">
+                        {e.filePath ? (
+                          <button
+                            type="button"
+                            className="text-left underline decoration-dotted underline-offset-2 hover:text-primary"
+                            onClick={() => {
+                              setTab(e.source);
+                              setActivePaths((prev) => ({ ...prev, [e.source]: e.filePath! }));
+                              setEditorOpen(true);
+                              setReveal(null);
+                              setRevealRule(null);
+                              setRevealLine((prev) => ({ line: lineNum ?? 1, request: (prev?.request ?? 0) + 1 }));
+                            }}
+                          >
+                            {text}
+                          </button>
+                        ) : (
+                          text
+                        )}
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             )}
@@ -623,11 +864,7 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
                             <button
                               type="button"
                               className="underline underline-offset-2 hover:text-primary"
-                              onClick={() => {
-                                setTab("resources");
-                                setEditorOpen(true);
-                                setReveal((p) => ({ resource: { kind: o.kind, name: o.name, namespace: selected.namespace }, request: (p?.request ?? 0) + 1 }));
-                              }}
+                              onClick={() => jumpToResource({ kind: o.kind, name: o.name, namespace: selected.namespace })}
                             >
                               {o.kind}/{o.name}
                             </button>
@@ -646,11 +883,7 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
                             <button
                               type="button"
                               className="truncate text-left font-mono text-xs underline decoration-dotted underline-offset-2 hover:text-primary"
-                              onClick={() => {
-                                setTab("policy");
-                                setEditorOpen(true);
-                                setRevealRule((p) => ({ policy: r.policy, rule: r.rule, request: (p?.request ?? 0) + 1 }));
-                              }}
+                              onClick={() => jumpToRule(r.policy, r.rule)}
                             >
                               {r.policy}
                               {r.rule !== r.policy ? ` / ${r.rule}` : ""}
@@ -736,6 +969,7 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
                 {(allPolicies.length ? allPolicies : evaluation.policies).map((p) => {
                   const key = `${p.kind}/${p.name}`;
                   const off = disabledPolicies.has(key);
+                  const srcPath = sourceByPolicy.get(key);
                   return (
                     <li key={key} className="font-mono">
                       <label className="inline-flex items-center gap-1.5">
@@ -752,6 +986,22 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
                         · {p.rules} {t("rulesWord")} · {p.types.map((x) => TYPE_LABEL[x].label).join(", ")}
                         {p.actions.length ? ` · ${p.actions.map((a) => ACTION_LABEL[a]).join(", ")}` : ""}
                       </span>
+                      {policyFilesCount > 1 && srcPath && (
+                        <>
+                          {" · "}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setTab("policy");
+                              setActivePaths((prev) => ({ ...prev, policy: srcPath }));
+                              setEditorOpen(true);
+                            }}
+                            className="font-mono text-[11px] text-muted-foreground underline decoration-dotted underline-offset-2 hover:text-primary"
+                          >
+                            {srcPath}
+                          </button>
+                        </>
+                      )}
                     </li>
                   );
                 })}

@@ -62,6 +62,15 @@ try {
     await sleep(500);
   }
   assert.ok(ready, "Simulator and editor did not render");
+  if (await evaluate('!!document.querySelector("canvas")')) {
+    let fitted = false;
+    for (let i = 0; i < 20; i++) {
+      fitted = await evaluate('!!document.querySelector("[data-scene-fitted]")');
+      if (fitted) break;
+      await sleep(250);
+    }
+    assert.ok(fitted, "Initial 3D cluster scene did not auto-fit to overview");
+  }
   assert.ok(await evaluate(`!!document.querySelector('[aria-label="Search resources"]')`), "English expert view did not render");
   await evaluate('document.querySelector(".cm-content").focus()');
   await call("Input.insertText", { text: `# ${MARKER}\n# static-smoke-test\n` });

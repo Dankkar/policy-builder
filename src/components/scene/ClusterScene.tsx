@@ -215,29 +215,34 @@ function Item({
   );
 }
 
-function Rig({ layout, selectedId, focusRequest, fitRequest }: {
-  layout: ClusterLayout; selectedId: string | null; focusRequest: number; fitRequest: number;
+function Rig({ layout, selectedId, focusRequest, fitRequest, onFit }: {
+  layout: ClusterLayout; selectedId: string | null; focusRequest: number; fitRequest: number; onFit?: (() => void) | undefined;
 }) {
   const { camera, size } = useThree();
   const controls = useRef<React.ComponentRef<typeof OrbitControls>>(null);
   const initialized = useRef(false);
   const target = useRef<THREE.Vector3 | null>(null);
-  const fit = () => {
+  const fit = (): boolean => {
+    if (!(camera instanceof THREE.OrthographicCamera) || !controls.current || size.width <= 0 || size.height <= 0) {
+      return false;
+    }
     const cx = (layout.minX + layout.maxX) / 2;
     const cz = (layout.minZ + layout.maxZ) / 2;
     const spanX = layout.maxX - layout.minX;
     const spanZ = layout.maxZ - layout.minZ;
     camera.position.set(cx + 2.5, 10, cz + 12);
-    controls.current?.target.set(cx, 0.6, cz);
-    controls.current?.update();
-    if (camera instanceof THREE.OrthographicCamera) {
-      camera.zoom = Math.min(size.width / (spanX + 0.25 * spanZ + 2), size.height / (0.13 * spanX + 0.62 * spanZ + 4.5));
-      camera.updateProjectionMatrix();
-    }
+    controls.current.target.set(cx, 0.6, cz);
+    controls.current.update();
+    camera.zoom = Math.min(size.width / (spanX + 0.25 * spanZ + 2), size.height / (0.13 * spanX + 0.62 * spanZ + 4.5));
+    camera.updateProjectionMatrix();
     target.current = null;
+    return true;
   };
   useEffect(() => {
-    if (!initialized.current && size.width && size.height) { initialized.current = true; fit(); }
+    if (!initialized.current && fit()) {
+      initialized.current = true;
+      onFit?.();
+    }
   });
   useEffect(() => { if (fitRequest > 0) fit(); }, [fitRequest]);
   useEffect(() => {
@@ -246,6 +251,10 @@ function Rig({ layout, selectedId, focusRequest, fitRequest }: {
     if (slot) target.current = new THREE.Vector3(slot.x, 0.6, slot.z);
   }, [focusRequest]);
   useFrame((_, delta) => {
+    if (!initialized.current && fit()) {
+      initialized.current = true;
+      onFit?.();
+    }
     if (!target.current || !controls.current) return;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const k = reduced ? 1 : 1 - Math.exp(-7 * Math.min(delta, 0.1));
@@ -262,7 +271,7 @@ function Rig({ layout, selectedId, focusRequest, fitRequest }: {
 const NS_TAGS = 40;
 const GEN_TAGS = 10;
 
-function World({ resources, revision, selectedId, onSelect, labels, groupBy, focusRequest, fitRequest, onGroupSelect, onFrame }: ClusterSceneProps) {
+function World({ resources, revision, selectedId, onSelect, labels, groupBy, focusRequest, fitRequest, onGroupSelect, onFrame, onFit }: ClusterSceneProps & { onFit?: (() => void) | undefined }) {
   const layout = useMemo(() => layoutCluster(resources, groupBy), [resources, groupBy]);
   const byId = useMemo(() => new Map(resources.map((r) => [r.id, r])), [resources]);
   const [hoverId, setHoverId] = useState<string | null>(null);
@@ -309,7 +318,7 @@ function World({ resources, revision, selectedId, onSelect, labels, groupBy, foc
 
   return (
     <>
-      <Rig layout={layout} selectedId={selectedId} focusRequest={focusRequest} fitRequest={fitRequest} />
+      <Rig layout={layout} selectedId={selectedId} focusRequest={focusRequest} fitRequest={fitRequest} onFit={onFit} />
       <ambientLight intensity={1.5} />
       <directionalLight position={[6, 12, 8]} intensity={1.6} />
       <Grid
@@ -414,6 +423,7 @@ function World({ resources, revision, selectedId, onSelect, labels, groupBy, foc
 
 export default function ClusterScene(props: ClusterSceneProps) {
   const [ready, setReady] = useState(false);
+  const [fitted, setFitted] = useState(false);
   const [stalled, setStalled] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const frames = useRef(0);
@@ -435,11 +445,11 @@ export default function ClusterScene(props: ClusterSceneProps) {
     );
   }
   return (
-    <div ref={wrap} className="relative h-full w-full overflow-hidden" data-scene-ready={ready ? "" : undefined}>
+    <div ref={wrap} className="relative h-full w-full overflow-hidden" data-scene-ready={ready ? "" : undefined} data-scene-fitted={fitted ? "" : undefined}>
       <Canvas dpr={[1, 2]} gl={{ antialias: true, alpha: true }} onCreated={() => setReady(true)}>
-        <OrthographicCamera makeDefault position={[2.5, 10, 12]} near={-80} far={160} />
+        <OrthographicCamera makeDefault position={[2.5, 10, 12]} near={-80} far={160} zoom={30} />
         <TagPortal.Provider value={wrap as RefObject<HTMLElement>}>
-          <World {...props} onFrame={() => { frames.current += 1; }} />
+          <World {...props} onFrame={() => { frames.current += 1; }} onFit={() => setFitted(true)} />
         </TagPortal.Provider>
       </Canvas>
     </div>

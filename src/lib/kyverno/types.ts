@@ -45,6 +45,9 @@ export interface ResourceResult {
   nodeMissing: boolean;
   labels?: Record<string, string>;
   owners?: { kind: string; name: string }[];
+  /** Simulated YAML before/after mutation; set only when a mutate rule changed the object. Secret values are redacted. */
+  beforeYaml?: string;
+  afterYaml?: string;
 }
 
 export interface PolicyInfo {

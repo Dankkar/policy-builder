@@ -77,6 +77,7 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
   const [tab, setTab] = useState<Source>("policy");
   const [selectedId, setSelectedId] = useState<string | null>(() => mostSevere(evaluation?.resources ?? []));
   const [reveal, setReveal] = useState<{ resource: ResourceResult; request: number } | null>(null);
+  const [revealRule, setRevealRule] = useState<{ policy: string; rule: string; request: number } | null>(null);
   const [editorOpen, setEditorOpen] = useState(true);
   const [editorWidth, setEditorWidth] = useState(42);
   const [query, setQuery] = useState("");
@@ -255,6 +256,7 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
                   <YamlEditor
                     key={tab}
                     reveal={tab === "resources" ? reveal : null}
+                    revealRule={tab === "policy" ? revealRule : null}
                     label={t(`tab_${tab}`)}
                     value={drafts[tab]}
                     onChange={(value) => setDrafts((d) => ({ ...d, [tab]: value }))}
@@ -413,10 +415,18 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
                       {selected.results.map((r, i) => (
                         <li key={i} className="rounded-md border p-2">
                           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
-                            <p className="truncate font-mono text-xs">
+                            <button
+                              type="button"
+                              className="truncate text-left font-mono text-xs underline decoration-dotted underline-offset-2 hover:text-primary"
+                              onClick={() => {
+                                setTab("policy");
+                                setEditorOpen(true);
+                                setRevealRule((p) => ({ policy: r.policy, rule: r.rule, request: (p?.request ?? 0) + 1 }));
+                              }}
+                            >
                               {r.policy}
                               {r.rule !== r.policy ? ` / ${r.rule}` : ""}
-                            </p>
+                            </button>
                             <span className={cn("shrink-0 rounded-sm px-1.5 py-0.5 text-[11px] font-medium", STATUS_META[r.status].badge)}>
                               {t(STATUS_META[r.status].label)}
                             </span>

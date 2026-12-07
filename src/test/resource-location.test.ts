@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findResourceOffset } from "@/lib/kyverno/resource-location";
+import { findResourceOffset, findRuleOffset } from "@/lib/kyverno/resource-location";
 
 const yaml = `kind: Pod
 metadata:
@@ -32,5 +32,57 @@ describe("resource location", () => {
   it("does not navigate to a different resource or crash on an invalid draft", () => {
     expect(findResourceOffset(yaml, { kind: "Pod", name: "missing", namespace: "default" })).toBeNull();
     expect(findResourceOffset("kind: [", { kind: "Pod", name: "same", namespace: "one" })).toBeNull();
+  });
+});
+
+const policies = `apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: policy-a
+spec:
+  rules:
+    - name: shared-rule
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+      validate:
+        message: from policy-a
+        pattern:
+          metadata:
+            name: "*"
+---
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: policy-b
+spec:
+  rules:
+    - name: shared-rule
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+      validate:
+        message: from policy-b
+        pattern:
+          metadata:
+            name: "*"
+`;
+
+describe("rule location", () => {
+  it("opens the matching rule even when two policies reuse the rule name", () => {
+    const posA = findRuleOffset(policies, { policy: "policy-a", rule: "shared-rule" });
+    expect(posA).not.toBeNull();
+    expect(policies.slice(posA!)).toContain("from policy-a");
+    const posB = findRuleOffset(policies, { policy: "policy-b", rule: "shared-rule" });
+    expect(posB).not.toBeNull();
+    expect(policies.slice(posB!)).toContain("from policy-b");
+    expect(posA).not.toBe(posB);
+  });
+  it("returns null for an unknown rule, unknown policy or invalid draft", () => {
+    expect(findRuleOffset(policies, { policy: "policy-a", rule: "missing" })).toBeNull();
+    expect(findRuleOffset(policies, { policy: "nope", rule: "shared-rule" })).toBeNull();
+    expect(findRuleOffset("kind: [", { policy: "policy-a", rule: "shared-rule" })).toBeNull();
   });
 });

@@ -371,7 +371,7 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
             </Panel>
 
             <Panel title={`${t("allResources")} (${resources.length})`}>
-              <ul className="max-h-[420px] divide-y overflow-auto overscroll-contain" data-testid="resource-list">
+              <ul className="max-h-[420px] divide-y overflow-auto" data-testid="resource-list">
                 {sorted.map((r) => (
                   <li key={r.id}>
                     <button

@@ -63,6 +63,7 @@ export const DICT = {
   st_error: l("Chưa mô phỏng", "Not simulated"),
   policies: l("Policy đang áp dụng", "Policies in effect"),
   rulesWord: l("rule", "rules"),
+  noWebgl: l("Không có WebGL nên không dựng được cảnh 3D — danh sách và chi tiết bên dưới vẫn dùng được đầy đủ.", "WebGL is unavailable so the 3D scene cannot render — the list and details below remain fully usable."),
   warnings: l("Lưu ý", "Notes"),
   privacyLink: l("Dữ liệu nội bộ & quyền riêng tư", "Local data & privacy"),
   secretNote: l("Secret: chỉ metadata (tên, key) được dùng để khớp; giá trị data không bao giờ hiển thị trong kết quả.", "Secrets: only metadata (name, keys) is used for matching; data values are never shown in results."),

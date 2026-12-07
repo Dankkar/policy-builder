@@ -21,7 +21,7 @@ import type {
   Source,
 } from "@/lib/kyverno/types";
 import { cn } from "@/lib/utils";
-import { ACTION_LABEL, OUTCOME_META, OUTCOMES, Panel, Segmented, STATUS_META, TYPE_LABEL } from "./parts";
+import { ACTION_LABEL, OUTCOME_META, OUTCOMES, Panel, SceneBoundary, Segmented, STATUS_META, TYPE_LABEL, webglSupported } from "./parts";
 
 const ClusterScene = lazy(() => import("@/components/scene/ClusterScene"));
 const YamlEditor = lazy(() => import("./YamlEditor"));
@@ -506,25 +506,39 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
             {filtered.length > 200 && <p className="border-b px-3 py-2 text-xs text-muted-foreground">{lang === "vi" ? "Đang gom nhóm để giữ hiệu năng. Bấm nhóm để xem chi tiết." : "Grouped for performance. Select a group to see details."}</p>}
             <div className="relative h-[320px] bg-scene sm:h-[440px]">
               <ClientOnly fallback={null}>
-                <Suspense
-                  fallback={
-                    <p className="flex h-full items-center justify-center text-sm text-muted-foreground">
-                      {t("loadingScene")}
-                    </p>
-                  }
-                >
-                  <ClusterScene
-                    resources={filtered}
-                    groupBy={groupBy}
-                    focusRequest={focusRequest}
-                    fitRequest={fitRequest}
-                    onGroupSelect={(name) => { setGroup(name); setListLimit(100); }}
-                    revision={revision}
-                    selectedId={selectedId}
-                    onSelect={selectResource}
-                    labels={{ outcome: outcomeLabels, clusterScoped: t("clusterScoped") }}
-                  />
-                </Suspense>
+                {webglSupported() ? (
+                  <Suspense
+                    fallback={
+                      <p className="flex h-full items-center justify-center text-sm text-muted-foreground">
+                        {t("loadingScene")}
+                      </p>
+                    }
+                  >
+                    <SceneBoundary
+                      fallback={
+                        <p className="flex h-full items-center justify-center p-3 text-center text-sm text-muted-foreground" data-testid="no-webgl">
+                          {t("noWebgl")}
+                        </p>
+                      }
+                    >
+                      <ClusterScene
+                        resources={filtered}
+                        groupBy={groupBy}
+                        focusRequest={focusRequest}
+                        fitRequest={fitRequest}
+                        onGroupSelect={(name) => { setGroup(name); setListLimit(100); }}
+                        revision={revision}
+                        selectedId={selectedId}
+                        onSelect={selectResource}
+                        labels={{ outcome: outcomeLabels, clusterScoped: t("clusterScoped") }}
+                      />
+                    </SceneBoundary>
+                  </Suspense>
+                ) : (
+                  <p className="flex h-full items-center justify-center p-3 text-center text-sm text-muted-foreground" data-testid="no-webgl">
+                    {t("noWebgl")}
+                  </p>
+                )}
               </ClientOnly>
             </div>
             <p className="border-t px-3 py-2 text-xs text-muted-foreground">{lang === "vi" ? "Kéo để xoay · cuộn để zoom · kéo chuột phải để di chuyển · biểu tượng chỉ là suy đoán từ manifest" : "Drag to orbit · scroll to zoom · right-drag to pan · icons are inferred from manifest data"}</p>

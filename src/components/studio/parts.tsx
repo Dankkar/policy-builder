@@ -1,7 +1,31 @@
-import type { ReactNode } from "react";
+import { Component, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import type { Action, Outcome, RuleStatus, RuleType } from "@/lib/kyverno/types";
 import type { DictKey } from "@/lib/i18n";
+
+/** True when the browser can create a WebGL context at all. */
+export function webglSupported(): boolean {
+  try {
+    const c = document.createElement("canvas");
+    return !!(c.getContext("webgl2") || c.getContext("webgl"));
+  } catch {
+    return false;
+  }
+}
+
+/** Catches a scene that fails at runtime (e.g. WebGL context lost) so the list stays usable. */
+export class SceneBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch() {
+    // The fallback below explains the state; nothing is transmitted anywhere.
+  }
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
 
 export function Segmented<V extends string>({
   value,

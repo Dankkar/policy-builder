@@ -5,7 +5,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { makeT, type DictKey } from "@/lib/i18n";
-import { runEngine } from "@/lib/kyverno/engine";
+import { evaluateWithEngine } from "@/lib/engines";
 import { SAMPLE_CONTEXT, SAMPLE_RESOURCES, TEMPLATES } from "@/lib/kyverno/samples";
 import type {
   EngineError,
@@ -41,7 +41,7 @@ const BAR: Record<Outcome, string> = {
 
 function safeRun(input: EngineInput) {
   try {
-    return runEngine(input);
+    return evaluateWithEngine(input);
   } catch (e) {
     const text = e instanceof Error ? e.message : String(e);
     return { ok: false as const, errors: [{ source: "policy" as const, message: { vi: text, en: text } }] };

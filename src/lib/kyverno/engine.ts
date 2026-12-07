@@ -501,6 +501,7 @@ export function runEngine(input: EngineInput): EngineOutput {
   const warnings: L[] = [];
   const units: Unit[] = [];
   const infos: PolicyInfo[] = [];
+  let unsupported = 0;
   for (const doc of policy.docs) {
     const kind = kindOf(doc);
     const api = str(doc["apiVersion"]);
@@ -508,6 +509,7 @@ export function runEngine(input: EngineInput): EngineOutput {
     if ((kind === "ClusterPolicy" || kind === "Policy") && api.startsWith("kyverno.io/")) mine = unitsFromKyvernoV1(doc);
     else if (CEL_KINDS.includes(kind)) mine = [unitFromCelPolicy(doc)];
     else {
+      unsupported += 1;
       warnings.push(
         l(
           `Chưa mô phỏng được loại "${kind || "?"}" (${nameOf(doc) || "không tên"}).`,
@@ -574,6 +576,17 @@ export function runEngine(input: EngineInput): EngineOutput {
       }
     }
     const failed = (a: Action) => results.some((r) => r.status === "fail" && r.action === a);
+    const known = results.filter((r) => r.status !== "error");
+    const knownOutcome: Outcome = blocked
+      ? "blocked"
+      : failed("Audit")
+        ? "audited"
+        : failed("Warn")
+          ? "warned"
+          : !known.length
+            ? "unmatched"
+            : "passed";
+    const unevaluated = results.length - known.length;
     const outcome: Outcome = blocked
       ? "blocked"
       : failed("Audit")
@@ -582,7 +595,7 @@ export function runEngine(input: EngineInput): EngineOutput {
           ? "warned"
           : !results.length
             ? "unmatched"
-            : results.some((r) => r.status === "error")
+            : unevaluated > 0
               ? "unknown"
               : "passed";
     return {
@@ -591,6 +604,8 @@ export function runEngine(input: EngineInput): EngineOutput {
       name: nameOf(original),
       namespace: ns,
       outcome,
+      knownOutcome,
+      unevaluated,
       mutated: results.some((r) => r.status === "mutated"),
       generated,
       results,
@@ -601,5 +616,16 @@ export function runEngine(input: EngineInput): EngineOutput {
     };
   });
 
-  return { ok: true, evaluation: { resources: out, policies: infos, warnings, score: computeScore(out) } };
+  const unevaluatedRules = out.reduce((n, r) => n + r.unevaluated, 0);
+  return {
+    ok: true,
+    evaluation: {
+      resources: out,
+      policies: infos,
+      warnings,
+      score: computeScore(out),
+      complete: unsupported === 0 && unevaluatedRules === 0,
+      unevaluatedRules,
+    },
+  };
 }

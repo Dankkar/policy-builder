@@ -3,7 +3,7 @@ import { Prec } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import CodeMirror from "@uiw/react-codemirror";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { findResourceOffset } from "@/lib/kyverno/resource-location";
+import { findResourceOffset, findRuleOffset, type RuleIdentity } from "@/lib/kyverno/resource-location";
 import type { ResourceResult } from "@/lib/kyverno/types";
 
 const theme = EditorView.theme({
@@ -21,12 +21,14 @@ export default function YamlEditor({
   onSave,
   label,
   reveal,
+  revealRule,
 }: {
   value: string;
   onChange: (value: string) => void;
   onSave: () => void;
   label: string;
   reveal?: { resource: ResourceResult; request: number } | null;
+  revealRule?: (RuleIdentity & { request: number }) | null;
 }) {
   const [view, setView] = useState<EditorView | null>(null);
   const save = useRef(onSave);
@@ -52,14 +54,15 @@ export default function YamlEditor({
     [label],
   );
   useEffect(() => {
-    if (!view || !reveal) return;
-    const offset = findResourceOffset(view.state.doc.toString(), reveal.resource);
-    if (offset === null) return;
+    if (!view) return;
+    const text = view.state.doc.toString();
+    const offset = reveal ? findResourceOffset(text, reveal.resource) : revealRule ? findRuleOffset(text, revealRule) : null;
+    if (offset === null || offset === undefined) return;
     view.dispatch({
       selection: { anchor: offset },
       effects: EditorView.scrollIntoView(offset, { y: "center" }),
     });
-  }, [view, reveal]);
+  }, [view, reveal, revealRule]);
 
   return (
     <CodeMirror

@@ -73,6 +73,10 @@ export const DICT = {
   afterYaml: l("Sau (giả định)", "After (simulated)"),
   hypothetical: l("Tài nguyên bị chặn nên đối tượng sau chỉ là giả định, không được tạo trong cluster.", "The resource is blocked, so the after object is hypothetical and would never be created."),
   staleRun: l("Kết quả đang hiển thị từ lần lưu trước — input đã thay đổi.", "Showing results from the last saved run — the input has changed."),
+  importBtn: l("Nhập file/folder", "Import files/folder"),
+  reviewTitle: l("Xem lại file đã nhập (đọc cục bộ, chưa gửi đi đâu)", "Review imported files (read locally, nothing sent anywhere)"),
+  importConfirm: l("Thêm vào bản nháp", "Add to drafts"),
+  importCancel: l("Hủy", "Cancel"),
 } as const;
 
 export type DictKey = keyof typeof DICT;

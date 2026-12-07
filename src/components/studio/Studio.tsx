@@ -1,5 +1,5 @@
 import { ClientOnly } from "@tanstack/react-router";
-import { Play, PanelLeftClose, PanelLeftOpen, Database, Server, Globe, BarChart3, Boxes, RotateCcw } from "lucide-react";
+import { Play, PanelLeftClose, PanelLeftOpen, Database, Server, Globe, BarChart3, Boxes, RotateCcw, FolderOpen } from "lucide-react";
 import { workloadIcon } from "@/lib/kyverno/workload-icon";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { makeT, type DictKey } from "@/lib/i18n";
 import { evaluateWithEngine } from "@/lib/engines";
 import { filterPolicyDocs, listPolicies } from "@/lib/kyverno/engine";
+import { mergeIntoBuffer, reviewImport, type ImportedFile, type ReviewItem } from "@/lib/import";
 import { SAMPLE_CONTEXT, SAMPLE_RESOURCES, TEMPLATES } from "@/lib/kyverno/samples";
 import type {
   EngineError,
@@ -91,8 +92,44 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
   const [listLimit, setListLimit] = useState(100);
   const [template, setTemplate] = useState(TEMPLATES[0]?.id ?? "");
   const [disabledPolicies, setDisabledPolicies] = useState<ReadonlySet<string>>(new Set());
+  const [review, setReview] = useState<ReviewItem[] | null>(null);
+  const [reviewChecked, setReviewChecked] = useState<ReadonlySet<string>>(new Set());
+  const fileInput = useRef<HTMLInputElement>(null);
+  const importContents = useRef(new Map<string, string>());
   const latest = useRef(drafts);
   latest.current = drafts;
+
+  const onFilesPicked = async (list: FileList | null) => {
+    if (!list?.length) return;
+    const picked: ImportedFile[] = await Promise.all(
+      Array.from(list)
+        .filter((f) => /\.ya?ml$/i.test(f.name))
+        .map(async (f) => ({
+          path: (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name,
+          content: await f.text(),
+        })),
+    );
+    if (!picked.length) return;
+    importContents.current = new Map(picked.map((p) => [p.path, p.content]));
+    const items = reviewImport(picked);
+    setReview(items);
+    setReviewChecked(new Set(items.map((i) => i.path)));
+  };
+
+  const confirmReview = () => {
+    if (!review) return;
+    const next = { ...latest.current };
+    const byRole: Record<Source, { path: string; content: string }[]> = { policy: [], resources: [], context: [] };
+    for (const item of review) {
+      if (!reviewChecked.has(item.path)) continue;
+      const content = importContents.current.get(item.path);
+      if (content == null) continue;
+      byRole[item.role].push({ path: item.path, content });
+    }
+    for (const s of SOURCES) next[s] = mergeIntoBuffer(next[s], byRole[s]);
+    setDrafts(next);
+    setReview(null);
+  };
 
   useEffect(() => {
     document.documentElement.lang = lang;
@@ -246,12 +283,80 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
                     ))}
                   </SelectContent>
                 </Select>
+                <Button size="sm" variant="outline" className="h-8" onClick={() => fileInput.current?.click()}>
+                  <FolderOpen />
+                  {t("importBtn")}
+                </Button>
+                <input
+                  ref={fileInput}
+                  type="file"
+                  multiple
+                  accept=".yaml,.yml"
+                  className="hidden"
+                  {...({ webkitdirectory: "" } as Record<string, string>)}
+                  onChange={(e) => {
+                    void onFilesPicked(e.target.files);
+                    e.target.value = "";
+                  }}
+                />
                 <Button size="sm" className="h-8" onClick={() => apply(latest.current)}>
                   <Play />
                   {t("save")}
                 </Button>
               </div>
             </div>
+            {review && (
+              <div className="border-b bg-accent p-3" data-testid="import-review">
+                <p className="font-display text-sm font-semibold text-accent-foreground">{t("reviewTitle")}</p>
+                <ul className="mt-1 max-h-48 space-y-1 overflow-auto">
+                  {review.map((item) => (
+                    <li key={item.path} className="flex flex-wrap items-center gap-2 text-xs">
+                      <label className="inline-flex min-w-0 items-center gap-1">
+                        <input
+                          type="checkbox"
+                          checked={reviewChecked.has(item.path)}
+                          aria-label={item.path}
+                          onChange={() =>
+                            setReviewChecked((prev) => {
+                              const n = new Set(prev);
+                              if (n.has(item.path)) n.delete(item.path);
+                              else n.add(item.path);
+                              return n;
+                            })
+                          }
+                        />
+                        <span className="truncate font-mono">{item.path}</span>
+                      </label>
+                      <select
+                        aria-label={`${item.path} role`}
+                        value={item.role}
+                        className="h-7 rounded-md border bg-background px-1"
+                        onChange={(e) =>
+                          setReview((items) => items?.map((x) => (x.path === item.path ? { ...x, role: e.target.value as Source } : x)) ?? null)
+                        }
+                      >
+                        {SOURCES.map((s) => (
+                          <option key={s} value={s}>
+                            {t(`tab_${s}`)}
+                          </option>
+                        ))}
+                      </select>
+                      <span className={item.error ? "font-medium text-block" : "text-muted-foreground"}>
+                        {item.error ? item.error : `${item.docs} doc · ${item.kinds.join(", ") || "?"}`}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <div className="mt-2 flex gap-2">
+                  <Button size="sm" className="h-8" onClick={confirmReview}>
+                    {t("importConfirm")}
+                  </Button>
+                  <Button size="sm" variant="outline" className="h-8" onClick={() => setReview(null)}>
+                    {t("importCancel")}
+                  </Button>
+                </div>
+              </div>
+            )}
             <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b bg-muted px-3 py-1.5 text-xs">
               <p className="truncate text-muted-foreground">{learn ? t(`hint_${tab}`) : `${tab}.yaml`}</p>
               <p data-testid="save-state" className={cn("shrink-0 font-medium", dirty ? "text-audit-ink" : "text-allow")}>

@@ -40,7 +40,7 @@ try {
   await call("Page.reload", { ignoreCache: true });
   let ready = false;
   for (let i = 0; i < 60; i++) {
-    ready = await evaluate('!!document.querySelector("[data-testid=score-value]") && !!document.querySelector(".cm-content")');
+    try { ready = await evaluate('!!document.querySelector("[data-testid=score-value]") && !!document.querySelector(".cm-content")'); } catch { /* reload has not completed */ }
     if (ready) break;
     await sleep(500);
   }

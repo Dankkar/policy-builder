@@ -157,4 +157,89 @@ spec:
     expect(outcome(result, "Pod/shop/cart")).toBe("unknown");
     expect(outcome(result, "Pod/shop/catalog")).toBe("blocked");
   });
+
+  it("exposes separate completeness and known outcome for run and resource", () => {
+    const policy = `${template("disallow-latest")}
+---
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: unsupported-rule
+spec:
+  rules:
+    - name: unsupported-context
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+      context:
+        - name: example
+          variable:
+            value: example
+      validate:
+        message: example
+        pattern:
+          metadata:
+            name: "*"
+`;
+    const result = run(policy);
+    const cart = result.resources.find((r) => r.id === "Pod/shop/cart");
+    expect(cart?.outcome).toBe("unknown");
+    expect(cart?.knownOutcome).toBe("passed");
+    expect(cart?.unevaluated).toBe(1);
+    expect(result.complete).toBe(false);
+    expect(result.unevaluatedRules).toBeGreaterThan(0);
+  });
+
+  it("keeps a known Enforce violation blocked and counts the unevaluated rules", () => {
+    const policy = `${template("disallow-latest")}
+---
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: unsupported-rule
+spec:
+  rules:
+    - name: unsupported-context
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+      context:
+        - name: example
+          variable:
+            value: example
+      validate:
+        message: example
+        pattern:
+          metadata:
+            name: "*"
+`;
+    const result = run(policy);
+    const catalog = result.resources.find((r) => r.id === "Pod/shop/catalog");
+    expect(catalog?.outcome).toBe("blocked");
+    expect(catalog?.knownOutcome).toBe("blocked");
+    expect(catalog?.unevaluated).toBe(1);
+  });
+
+  it("keeps unsupported policy documents visible in warnings and marks the run incomplete", () => {
+    const policy = `${template("disallow-latest")}
+---
+apiVersion: example.io/v1
+kind: ExoticPolicy
+metadata:
+  name: not-simulated
+spec:
+  rules: []
+`;
+    const result = run(policy);
+    expect(result.warnings.some((w) => w.en.includes("ExoticPolicy"))).toBe(true);
+    expect(result.complete).toBe(false);
+  });
+
+  it("marks a fully simulated run as complete", () => {
+    const result = run(template("disallow-latest"));
+    expect(result.complete).toBe(true);
+    expect(result.unevaluatedRules).toBe(0);
+  });
 });

@@ -30,6 +30,10 @@ export interface ResourceResult {
   /** Empty for cluster-scoped resources. */
   namespace: string;
   outcome: Outcome;
+  /** Verdict from the rules that were simulated; the known part when some matched rule errored. */
+  knownOutcome: Outcome;
+  /** Matching rules that could not be simulated (status "error"). */
+  unevaluated: number;
   mutated: boolean;
   generated: GenItem[];
   results: RuleResult[];
@@ -64,6 +68,10 @@ export interface Evaluation {
   policies: PolicyInfo[];
   warnings: L[];
   score: Score;
+  /** True when every policy document was understood and every matching rule was simulated. */
+  complete: boolean;
+  /** Total matching rules across resources that were not simulated. */
+  unevaluatedRules: number;
 }
 
 export type Source = "policy" | "resources" | "context";

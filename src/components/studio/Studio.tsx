@@ -314,6 +314,12 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
                 <p className="mt-1.5 text-xs text-muted-foreground">
                   {score?.value == null ? t("scoreNone") : learn ? t("scoreHint") : `${score.inScope}/${score.total} ${t("inScope")}`}
                 </p>
+                {evaluation && !evaluation.complete && (
+                  <p className="mt-1 text-xs font-medium text-audit-ink" data-testid="incomplete-note">
+                    {t("incRun")}
+                    {evaluation.unevaluatedRules > 0 ? ` (${evaluation.unevaluatedRules} ${t("incRules")})` : ""}
+                  </p>
+                )}
               </div>
             </div>
           </section>
@@ -392,6 +398,11 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
                       </span>
                     </div>
                     <p className="text-sm">{t(OUTCOME_META[selected.outcome].exp)}</p>
+                    {selected.unevaluated > 0 && (
+                      <p className="text-xs font-medium text-audit-ink">
+                        {selected.unevaluated} {t("incRules")}
+                      </p>
+                    )}
                     <div className="flex items-center gap-2 text-xs text-muted-foreground"><WorkloadGlyph resource={selected} /><span>{workloadIcon(selected.labels ?? {}, selected.images).evidence}</span></div>
                     {selected.kind === "Pod" && <p className="text-xs text-muted-foreground">Node: {selected.nodeName || (lang === "vi" ? "Chưa có / không được cung cấp" : "Unscheduled / not provided")}</p>}
                     {!!selected.owners?.length && <p className="text-xs text-muted-foreground">Owner: {selected.owners.map((o) => `${o.kind}/${o.name}`).join(", ")}</p>}
@@ -452,6 +463,7 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
                       </span>
                       <span className={cn("shrink-0 text-[11px] font-medium", OUTCOME_META[r.outcome].text)}>
                         {t(OUTCOME_META[r.outcome].label)}
+                        {r.unevaluated > 0 && <span className="ml-1 font-semibold text-audit-ink">+{r.unevaluated}</span>}
                       </span>
                     </button>
                   </li>

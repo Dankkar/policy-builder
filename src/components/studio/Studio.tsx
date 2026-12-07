@@ -195,6 +195,7 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
   };
 
   const dirty = SOURCES.some((s) => drafts[s] !== applied[s]);
+  const hasWebgl = useMemo(() => (typeof document !== "undefined" ? webglSupported() : false), []);
   const allPolicies = useMemo(() => listPolicies(applied.policy), [applied.policy]);
   const resources = evaluation?.resources ?? [];
   const score = evaluation?.score;
@@ -506,7 +507,7 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
             {filtered.length > 200 && <p className="border-b px-3 py-2 text-xs text-muted-foreground">{lang === "vi" ? "Đang gom nhóm để giữ hiệu năng. Bấm nhóm để xem chi tiết." : "Grouped for performance. Select a group to see details."}</p>}
             <div className="relative h-[320px] bg-scene sm:h-[440px]">
               <ClientOnly fallback={null}>
-                {webglSupported() ? (
+                {hasWebgl ? (
                   <Suspense
                     fallback={
                       <p className="flex h-full items-center justify-center text-sm text-muted-foreground">
@@ -531,6 +532,7 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
                         selectedId={selectedId}
                         onSelect={selectResource}
                         labels={{ outcome: outcomeLabels, clusterScoped: t("clusterScoped") }}
+                        fallbackText={t("noWebgl")}
                       />
                     </SceneBoundary>
                   </Suspense>

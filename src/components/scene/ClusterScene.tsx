@@ -59,6 +59,10 @@ export interface ClusterSceneProps {
   fitRequest: number;
   onGroupSelect: (group: string) => void;
   labels: { outcome: Record<Outcome, string>; clusterScoped: string };
+  /** Called on every rendered frame so the parent can detect a dead GL pipeline. */
+  onFrame?: () => void;
+  /** Shown when WebGL renders nothing (no context or no frames). */
+  fallbackText?: string;
 }
 
 type Vec3 = [number, number, number];
@@ -258,7 +262,7 @@ function Rig({ layout, selectedId, focusRequest, fitRequest }: {
 const NS_TAGS = 40;
 const GEN_TAGS = 10;
 
-function World({ resources, revision, selectedId, onSelect, labels, groupBy, focusRequest, fitRequest, onGroupSelect }: ClusterSceneProps) {
+function World({ resources, revision, selectedId, onSelect, labels, groupBy, focusRequest, fitRequest, onGroupSelect, onFrame }: ClusterSceneProps) {
   const layout = useMemo(() => layoutCluster(resources, groupBy), [resources, groupBy]);
   const byId = useMemo(() => new Map(resources.map((r) => [r.id, r])), [resources]);
   const [hoverId, setHoverId] = useState<string | null>(null);
@@ -277,6 +281,7 @@ function World({ resources, revision, selectedId, onSelect, labels, groupBy, foc
   }, [hoverId]);
 
   useFrame((_, delta) => {
+    onFrame?.();
     sweep.current += Math.min(delta, 0.2) / 1.1;
     const p = sweep.current;
     if (scan.current) {
@@ -409,13 +414,32 @@ function World({ resources, revision, selectedId, onSelect, labels, groupBy, foc
 
 export default function ClusterScene(props: ClusterSceneProps) {
   const [ready, setReady] = useState(false);
+  const [stalled, setStalled] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
+  const frames = useRef(0);
+  // A context can be created while the GPU process renders nothing (blocked
+  // GPU, lost context): if no frame arrives shortly after creation, treat the
+  // scene as unavailable and show the fallback instead of an empty canvas.
+  useEffect(() => {
+    if (!ready || stalled) return;
+    const t = setTimeout(() => {
+      if (frames.current === 0) setStalled(true);
+    }, 2500);
+    return () => clearTimeout(t);
+  }, [ready, stalled]);
+  if (stalled) {
+    return (
+      <div className="flex h-full items-center justify-center p-3 text-center text-sm text-muted-foreground" data-testid="no-webgl">
+        {props.fallbackText ?? "3D scene unavailable"}
+      </div>
+    );
+  }
   return (
     <div ref={wrap} className="relative h-full w-full overflow-hidden" data-scene-ready={ready ? "" : undefined}>
       <Canvas dpr={[1, 2]} gl={{ antialias: true, alpha: true }} onCreated={() => setReady(true)}>
         <OrthographicCamera makeDefault position={[2.5, 10, 12]} near={-80} far={160} />
         <TagPortal.Provider value={wrap as RefObject<HTMLElement>}>
-          <World {...props} />
+          <World {...props} onFrame={() => { frames.current += 1; }} />
         </TagPortal.Provider>
       </Canvas>
     </div>

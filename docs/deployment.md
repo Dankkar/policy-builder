@@ -18,7 +18,7 @@ Import the GitHub repository. `vercel.json` sets the install/build commands, sta
 
 ## Cloudflare Pages and other hosts
 
-Use build command `bun run build`, output directory `dist/client`, Node 22, and Bun 1.3.5. The generated `_redirects` file provides a filesystem-first SPA fallback on platforms that support Netlify/Cloudflare Pages redirects. On another host configure equivalent behavior explicitly and check that missing JS/CSS assets are not mistakenly served as HTML. Test the root page, `?lang=en&mode=expert`, a refresh, and browser navigation after deployment.
+Use build command `bun run build`, output directory `dist/client`, Node 22, and Bun 1.3.5. The generated `_redirects` file provides a filesystem-first SPA fallback on platforms that support Netlify/Cloudflare Pages redirects. On another host configure equivalent behavior explicitly and check that missing JS/CSS assets are not mistakenly served as HTML. Test the root page, `?lang=en`, a refresh, and browser navigation after deployment.
 
 ## Data and limitations
 

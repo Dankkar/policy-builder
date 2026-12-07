@@ -292,3 +292,85 @@ spec:
     expect(landed?.nodeMissing).toBe(false);
   });
 });
+
+describe("Per-resource rule trace", () => {
+  const POD = `apiVersion: v1
+kind: Pod
+metadata:
+  name: web
+  namespace: shop
+spec:
+  containers:
+    - name: app
+      image: nginx:latest
+`;
+  const threePolicies = `apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: policy-a
+spec:
+  rules:
+    - name: add-label
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+      mutate:
+        patchStrategicMerge:
+          metadata:
+            labels:
+              team: platform
+---
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: policy-b
+spec:
+  validationFailureAction: Enforce
+  rules:
+    - name: require-team
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+      validate:
+        message: team label required
+        pattern:
+          metadata:
+            labels:
+              team: "?*"
+---
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: policy-c
+spec:
+  validationFailureAction: Enforce
+  rules:
+    - name: no-latest
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+      validate:
+        message: latest tag not allowed
+        pattern:
+          spec:
+            containers:
+              - image: "!*:latest"
+`;
+
+  it("records matching rules in simulation phase order with the final outcome", () => {
+    const out = runEngine({ policy: threePolicies, resources: POD, context: SAMPLE_CONTEXT });
+    if (!out.ok) throw new Error(out.errors.map((e) => e.message.en).join("; "));
+    const resource = out.evaluation.resources[0];
+    expect(resource?.results.map((r) => `${r.policy}/${r.rule}`)).toEqual([
+      "policy-a/add-label",
+      "policy-b/require-team",
+      "policy-c/no-latest",
+    ]);
+    expect(resource?.results.map((r) => r.status)).toEqual(["mutated", "pass", "fail"]);
+    expect(resource?.outcome).toBe("blocked");
+    expect(resource?.mutated).toBe(true);
+  });
+});

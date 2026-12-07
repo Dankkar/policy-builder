@@ -450,7 +450,8 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
                     <ul className="space-y-2">
                       {selected.results.map((r, i) => (
                         <li key={i} className="rounded-md border p-2">
-                          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+                          <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2">
+                            <span className="font-mono text-[10px] text-muted-foreground" aria-hidden>{i + 1}</span>
                             <button
                               type="button"
                               className="truncate text-left font-mono text-xs underline decoration-dotted underline-offset-2 hover:text-primary"

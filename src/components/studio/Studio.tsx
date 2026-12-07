@@ -244,6 +244,9 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
                 {dirty ? t("unsaved") : t("applied")}
               </p>
             </div>
+            {tab === "resources" && (
+              <p className="border-b bg-muted px-3 py-1 text-[11px] text-muted-foreground">{t("secretNote")}</p>
+            )}
             <div className={cn("h-[460px]", learn ? "lg:h-[calc(100vh-19.5rem)]" : "lg:h-[calc(100vh-12rem)]", "lg:min-h-[380px]")}>
               <ClientOnly fallback={null}>
                 <Suspense
@@ -487,6 +490,18 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
           )}
         </div>
       </main>
+      <footer className="border-t bg-card">
+        <div className="mx-auto max-w-[1700px] px-4 py-3">
+          <a
+            className="text-xs text-muted-foreground underline"
+            href="https://github.com/newnol/policy-builder/blob/main/docs/local-data.md"
+            target="_blank"
+            rel="noreferrer"
+          >
+            {t("privacyLink")}
+          </a>
+        </div>
+      </footer>
     </div>
   );
 }

@@ -4,21 +4,11 @@ const l = (vi: string, en: string): L => ({ vi, en });
 
 export const DICT = {
   tagline: l("Viết Kyverno policy, lưu, và xem nó chặn gì, báo gì trong cluster", "Write a Kyverno policy, save, and see what it blocks and reports in the cluster"),
-  modeLearn: l("Học", "Learn"),
-  modeExpert: l("Chuyên gia", "Expert"),
-  modeAria: l("Chế độ", "Mode"),
   langAria: l("Ngôn ngữ", "Language"),
-  howTitle: l("Cách dùng", "How it works"),
-  how1: l("Dán hoặc viết policy vào ô bên trái, hoặc chọn một ví dụ.", "Paste or write a policy on the left, or pick an example."),
-  how2: l("Bấm Lưu & chạy (Ctrl/⌘ + S).", "Press Save & run (Ctrl/⌘ + S)."),
-  how3: l("Xem cluster bên phải: khối nào bị chặn, bị ghi nhận, và vì sao.", "Look at the cluster on the right: what is blocked, what is reported, and why."),
   editorAria: l("Tệp đang soạn", "File being edited"),
   tab_policy: l("Policy", "Policy"),
   tab_resources: l("Tài nguyên", "Resources"),
   tab_context: l("Context", "Context"),
-  hint_policy: l("Policy Kyverno cần thử. Có thể dán nhiều policy, ngăn bằng ---.", "The Kyverno policies to try. Paste several, separated by ---."),
-  hint_resources: l("Các tài nguyên đang có trong cluster giả lập. Sửa hoặc dán manifest của bạn.", "The resources in the simulated cluster. Edit them or paste your own manifests."),
-  hint_context: l("Thông tin bên ngoài mà policy cần, ví dụ image nào đã được ký.", "Outside facts a policy needs, such as which images are signed."),
   examples: l("Ví dụ", "Examples"),
   save: l("Lưu & chạy", "Save & run"),
   unsaved: l("Có thay đổi chưa lưu", "Unsaved changes"),
@@ -26,7 +16,6 @@ export const DICT = {
   errTitle: l("Chưa chạy được. Bên phải vẫn là kết quả của lần lưu trước.", "Could not run. The right side still shows the last saved result."),
   line: l("dòng", "line"),
   score: l("Điểm tuân thủ", "Compliance score"),
-  scoreHint: l("Phần trăm tài nguyên trong phạm vi policy không vi phạm rule nào.", "Share of resources in the policy's scope that violate no rule."),
   scoreNone: l("Không tài nguyên nào nằm trong phạm vi policy.", "No resource is in the policy's scope."),
   inScope: l("trong phạm vi", "in scope"),
   ofTotal: l("tài nguyên", "resources"),
@@ -100,6 +89,7 @@ export const DICT = {
   duplicatePath: l("Tên tệp đã tồn tại.", "A file with this path already exists."),
   toggleFileRail: l("Ẩn/hiện danh sách tệp", "Toggle file tabs"),
   fileRoleLabel: l("Loại tệp", "File type"),
+  resizeEditor: l("Kéo để đổi độ rộng editor (nhấp đúp để đặt lại)", "Drag to resize editor (double-click to reset)"),
 } as const;
 
 export type DictKey = keyof typeof DICT;

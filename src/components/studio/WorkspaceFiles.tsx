@@ -113,9 +113,9 @@ export function WorkspaceFiles({
   return (
     <aside
       aria-label={t("filesLabel")}
-      className="flex min-h-0 flex-col border-b bg-muted/20 md:border-r md:border-b-0"
+      className="flex min-h-0 flex-col border-b bg-muted/35 md:border-r md:border-b-0"
     >
-      <div className="border-b p-1.5">
+      <div className="border-b p-2">
         <Segmented<Source>
           label={t("editorAria")}
           value={role}
@@ -136,7 +136,7 @@ export function WorkspaceFiles({
       </div>
 
       {roleEntries.length > 5 && (
-        <div className="border-b p-1.5">
+        <div className="border-b p-2">
           <Input
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
@@ -258,10 +258,10 @@ export function WorkspaceFiles({
               <div
                 key={entry.path}
                 className={cn(
-                  "group/row flex items-start gap-1.5 rounded-md border-l-2 px-1.5 py-1.5 transition-colors",
+                  "group/row flex items-start gap-1.5 rounded-md border px-2 py-1.5 transition-colors duration-150",
                   isSelected
-                    ? "border-l-primary bg-card text-foreground shadow-xs"
-                    : "border-l-transparent text-muted-foreground hover:bg-muted/70 hover:text-foreground",
+                    ? "border-border/80 bg-card text-foreground shadow-xs"
+                    : "border-transparent text-muted-foreground hover:bg-card/65 hover:text-foreground",
                 )}
               >
                 <input
@@ -284,7 +284,7 @@ export function WorkspaceFiles({
                   title={entry.path}
                   onClick={() => onSelect(entry.path)}
                   onKeyDown={(e) => handleTabKeyDown(e, index)}
-                  className="min-w-0 flex-1 cursor-pointer text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  className="min-w-0 flex-1 cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <span className="flex items-center gap-1">
                     <span
@@ -359,16 +359,16 @@ export function WorkspaceFiles({
         )}
       </div>
 
-      <div className="mt-auto flex items-center justify-between gap-2 border-t bg-muted/40 p-1.5">
+      <div className="mt-auto flex items-center justify-between gap-2 border-t bg-muted/45 p-2">
         <button
           type="button"
           aria-pressed={role === "context"}
           onClick={() => switchRole("context")}
           className={cn(
-            "flex-1 cursor-pointer rounded-sm px-2.5 py-1 text-left text-xs font-medium transition-colors",
+            "flex-1 cursor-pointer rounded-sm px-2.5 py-1 text-left text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
             role === "context"
               ? "bg-card text-foreground shadow-xs"
-              : "text-muted-foreground hover:bg-card/60 hover:text-foreground",
+              : "text-muted-foreground hover:bg-card/65 hover:text-foreground",
           )}
         >
           {t("tab_context")}

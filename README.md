@@ -1,29 +1,24 @@
-# Welcome to your Lovable project
+# Policy Builder
 
-This project was built with [Lovable](https://lovable.dev).
+A visual workspace for writing and exploring Kubernetes policies. The current implementation focuses on **Kyverno**, with YAML editing and a 3D cluster simulation. Evaluation is a simulation and may not cover every Kyverno feature; unsupported behavior is reported rather than treated as a pass.
 
-## Build with Lovable
+## Run locally
 
-Open your project in the [Lovable editor](https://lovable.dev) and keep building.
-
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: connect the project to GitHub and every change made in Lovable is committed straight to your repository.
-- **Full ownership**: this code is yours. Push to your repository and your changes sync back into Lovable, ready for your next prompt.
-
-## Development
-
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+Install Node.js 22 and Bun 1.3.5, then:
 
 ```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
-npm run dev
+git clone https://github.com/newnol/policy-builder.git
+cd policy-builder
+bun install --frozen-lockfile
+bun run dev
 ```
 
-## Built with
+Use `bun run lint`, `bun run test`, and `bun run build` to validate changes. See [contributing](CONTRIBUTING.md) for the pull request workflow and [policy engines](docs/policy-engines.md) for the proposed path to supporting other policy technologies.
 
-- TanStack Start
-- TypeScript
-- React
-- Tailwind CSS
+## Deployment
+
+The project currently uses TanStack Start with Nitro and a server entry. See [deployment](docs/deployment.md) for Vercel setup and static-hosting considerations.
+
+## License
+
+[MIT](LICENSE).

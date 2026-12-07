@@ -75,6 +75,7 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
   const [revision, setRevision] = useState(0);
   const [tab, setTab] = useState<Source>("policy");
   const [selectedId, setSelectedId] = useState<string | null>(() => mostSevere(evaluation?.resources ?? []));
+  const [reveal, setReveal] = useState<{ resource: ResourceResult; request: number } | null>(null);
   const [template, setTemplate] = useState(TEMPLATES[0]?.id ?? "");
   const latest = useRef(drafts);
   latest.current = drafts;
@@ -96,6 +97,15 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
     setSelectedId((prev) =>
       out.evaluation.resources.some((r) => r.id === prev) ? prev : mostSevere(out.evaluation.resources),
     );
+  };
+
+  const selectResource = (id: string) => {
+    setSelectedId(id);
+    const resource = evaluation?.resources.find((item) => item.id === id);
+    if (resource) {
+      setTab("resources");
+      setReveal((previous) => ({ resource, request: (previous?.request ?? 0) + 1 }));
+    }
   };
 
   const dirty = SOURCES.some((s) => drafts[s] !== applied[s]);
@@ -206,6 +216,7 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
                 >
                   <YamlEditor
                     key={tab}
+                    reveal={tab === "resources" ? reveal : null}
                     label={t(`tab_${tab}`)}
                     value={drafts[tab]}
                     onChange={(value) => setDrafts((d) => ({ ...d, [tab]: value }))}
@@ -282,7 +293,7 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
                     resources={resources}
                     revision={revision}
                     selectedId={selectedId}
-                    onSelect={setSelectedId}
+                    onSelect={selectResource}
                     labels={{ outcome: outcomeLabels, clusterScoped: t("clusterScoped") }}
                   />
                 </Suspense>
@@ -360,13 +371,13 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
             </Panel>
 
             <Panel title={`${t("allResources")} (${resources.length})`}>
-              <ul className="max-h-[420px] divide-y overflow-auto" data-testid="resource-list">
+              <ul className="max-h-[420px] divide-y overflow-auto overscroll-contain" data-testid="resource-list">
                 {sorted.map((r) => (
                   <li key={r.id}>
                     <button
                       type="button"
                       aria-pressed={r.id === selectedId}
-                      onClick={() => setSelectedId(r.id)}
+                      onClick={() => selectResource(r.id)}
                       className={cn(
                         "grid w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 px-3 py-1.5 text-left transition-colors hover:bg-accent",
                         r.id === selectedId && "bg-accent",

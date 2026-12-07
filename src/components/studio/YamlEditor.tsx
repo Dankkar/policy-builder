@@ -2,12 +2,14 @@ import { yaml } from "@codemirror/lang-yaml";
 import { Prec } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import CodeMirror from "@uiw/react-codemirror";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { findResourceOffset } from "@/lib/kyverno/resource-location";
+import type { ResourceResult } from "@/lib/kyverno/types";
 
 const theme = EditorView.theme({
   "&": { height: "100%", fontSize: "12.5px", backgroundColor: "var(--card)", color: "var(--foreground)" },
   "&.cm-focused": { outline: "none" },
-  ".cm-scroller": { fontFamily: "var(--font-mono)", lineHeight: "1.55" },
+  ".cm-scroller": { fontFamily: "var(--font-mono)", lineHeight: "1.55", overscrollBehavior: "contain" },
   ".cm-gutters": { backgroundColor: "var(--muted)", color: "var(--muted-foreground)", border: "none" },
   ".cm-activeLine": { backgroundColor: "color-mix(in oklab, var(--accent) 55%, transparent)" },
   ".cm-activeLineGutter": { backgroundColor: "var(--accent)" },
@@ -18,12 +20,15 @@ export default function YamlEditor({
   onChange,
   onSave,
   label,
+  reveal,
 }: {
   value: string;
   onChange: (value: string) => void;
   onSave: () => void;
   label: string;
+  reveal?: { resource: ResourceResult; request: number } | null;
 }) {
+  const [view, setView] = useState<EditorView | null>(null);
   const save = useRef(onSave);
   save.current = onSave;
   const extensions = useMemo(
@@ -46,8 +51,19 @@ export default function YamlEditor({
     ],
     [label],
   );
+  useEffect(() => {
+    if (!view || !reveal) return;
+    const offset = findResourceOffset(view.state.doc.toString(), reveal.resource);
+    if (offset === null) return;
+    view.dispatch({
+      selection: { anchor: offset },
+      effects: EditorView.scrollIntoView(offset, { y: "center" }),
+    });
+  }, [view, reveal]);
+
   return (
     <CodeMirror
+      onCreateEditor={setView}
       value={value}
       onChange={onChange}
       extensions={extensions}

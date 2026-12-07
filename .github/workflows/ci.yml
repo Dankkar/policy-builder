@@ -44,6 +44,4 @@ jobs:
             curl --silent --fail http://127.0.0.1:4173/ > /dev/null && break
             sleep 1
           done
-          google-chrome --headless --no-sandbox --disable-dev-shm-usage --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --virtual-time-budget=10000 --dump-dom 'http://127.0.0.1:4173/?lang=en&mode=expert' > /tmp/policy-builder-dom.html
-          grep -q 'data-testid="score-value"' /tmp/policy-builder-dom.html
-          grep -q 'Search resources' /tmp/policy-builder-dom.html
+          node scripts/smoke-static.mjs

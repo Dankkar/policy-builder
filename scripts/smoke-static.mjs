@@ -1,0 +1,63 @@
+import { spawn } from "node:child_process";
+import assert from "node:assert/strict";
+
+// Exercise the built site, not the development server. The caller serves dist/client.
+const origin = "http://127.0.0.1:4173";
+const chrome = spawn("google-chrome", ["--headless", "--no-sandbox", "--disable-dev-shm-usage", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--remote-debugging-port=9223", "--user-data-dir=/tmp/policy-builder-chrome", `${origin}/?lang=en&mode=expert`], { stdio: "ignore" });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+try {
+  let pages;
+  for (let i = 0; i < 60; i++) {
+    try { pages = await (await fetch("http://127.0.0.1:9223/json")).json(); if (pages.length) break; } catch { /* browser is starting */ }
+    await sleep(250);
+  }
+  const page = pages?.find((p) => p.type === "page");
+  assert.ok(page?.webSocketDebuggerUrl, "Chromium did not start");
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => { ws.addEventListener("open", resolve, { once: true }); ws.addEventListener("error", reject, { once: true }); });
+  let id = 0;
+  const pending = new Map();
+  const external = [];
+  ws.addEventListener("message", (event) => {
+    const message = JSON.parse(event.data);
+    if (message.method === "Network.requestWillBeSent") {
+      const url = message.params.request.url;
+      if (/^https?:/.test(url) && !url.startsWith(`${origin}/`)) external.push(url);
+    }
+    if (!message.id) return;
+    const task = pending.get(message.id); pending.delete(message.id);
+    if (message.error) task.reject(new Error(message.error.message)); else task.resolve(message.result);
+  });
+  const call = (method, params = {}) => new Promise((resolve, reject) => { const next = ++id; pending.set(next, { resolve, reject }); ws.send(JSON.stringify({ id: next, method, params })); });
+  const evaluate = async (expression) => {
+    const result = await call("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true });
+    if (result.exceptionDetails) throw new Error(result.exceptionDetails.text);
+    return result.result.value;
+  };
+  await call("Runtime.enable");
+  await call("Network.enable");
+  await call("Page.enable");
+  await call("Page.reload", { ignoreCache: true });
+  let ready = false;
+  for (let i = 0; i < 60; i++) {
+    ready = await evaluate('!!document.querySelector("[data-testid=score-value]") && !!document.querySelector(".cm-content")');
+    if (ready) break;
+    await sleep(500);
+  }
+  assert.ok(ready, "Simulator and editor did not render");
+  assert.ok(await evaluate('document.body.innerText.includes("Search resources")'), "English expert view did not render");
+  await evaluate('document.querySelector(".cm-content").focus()');
+  await call("Input.insertText", { text: "# static-smoke-test\n" });
+  await sleep(200);
+  assert.ok(await evaluate('document.querySelector(".cm-content").innerText.includes("static-smoke-test")'), "Editor did not accept input");
+  await evaluate('document.querySelector("[aria-label=\\"Collapse editor\\"]").click()');
+  assert.ok(await evaluate('!!document.querySelector("[aria-label=\\"Open editor\\"]")'), "Editor did not collapse");
+  await evaluate('document.querySelector("[aria-label=\\"Open editor\\"]").click()');
+  assert.ok(await evaluate('document.querySelector(".cm-content").innerText.includes("static-smoke-test")'), "Draft was lost when editor reopened");
+  await sleep(500);
+  assert.deepEqual(external, [], `Unexpected external requests: ${external.join(", ")}`);
+  console.log("Static app rendered, accepted YAML input, preserved the draft, and made no external page requests during this smoke test.");
+  ws.close();
+} finally {
+  chrome.kill("SIGTERM");
+}

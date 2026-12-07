@@ -77,6 +77,8 @@ export const DICT = {
   reviewTitle: l("Xem lại file đã nhập (đọc cục bộ, chưa gửi đi đâu)", "Review imported files (read locally, nothing sent anywhere)"),
   importConfirm: l("Thêm vào bản nháp", "Add to drafts"),
   importCancel: l("Hủy", "Cancel"),
+  exportWs: l("Xuất workspace", "Export workspace"),
+  importWs: l("Nhập workspace", "Import workspace"),
 } as const;
 
 export type DictKey = keyof typeof DICT;

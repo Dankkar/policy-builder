@@ -98,6 +98,8 @@ export const DICT = {
   renameFile: l("Đổi tên tệp", "Rename file"),
   deleteFile: l("Xóa tệp", "Delete file"),
   duplicatePath: l("Tên tệp đã tồn tại.", "A file with this path already exists."),
+  toggleFileRail: l("Ẩn/hiện danh sách tệp", "Toggle file tabs"),
+  fileRoleLabel: l("Loại tệp", "File type"),
 } as const;
 
 export type DictKey = keyof typeof DICT;

@@ -1,5 +1,5 @@
 import { ClientOnly } from "@tanstack/react-router";
-import { Play, PanelLeftClose, PanelLeftOpen, Database, Server, Globe, BarChart3, Boxes, RotateCcw, FolderOpen, Download, Upload, ChevronDown, FileCode2, FilePlus2 } from "lucide-react";
+import { Play, PanelLeft, PanelLeftClose, PanelLeftOpen, Database, Server, Globe, BarChart3, Boxes, RotateCcw, FolderOpen, Download, Upload, ChevronDown, FileCode2, FilePlus2 } from "lucide-react";
 import { workloadIcon } from "@/lib/kyverno/workload-icon";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -100,7 +100,7 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
   const [files, setFiles] = useState<WorkspaceEntry[]>(() => createDefaultWorkspace(INITIAL));
   const [appliedFiles, setAppliedFiles] = useState<WorkspaceEntry[]>(() => createDefaultWorkspace(INITIAL));
   const [activePaths, setActivePaths] = useState<Record<Source, string>>({ ...DEFAULT_PATHS });
-  const [explorerOpen, setExplorerOpen] = useState(false);
+  const [explorerOpen, setExplorerOpen] = useState(true);
   const [evaluation, setEvaluation] = useState<Evaluation | null>(() => {
     const out = safeRun(INITIAL);
     return out.ok ? out.evaluation : null;
@@ -113,7 +113,7 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
   const [revealRule, setRevealRule] = useState<{ policy: string; rule: string; request: number } | null>(null);
   const [revealLine, setRevealLine] = useState<{ line: number; request: number } | null>(null);
   const [editorOpen, setEditorOpen] = useState(true);
-  const [editorWidth, setEditorWidth] = useState(42);
+  const [editorWidth, setEditorWidth] = useState(46);
   const [query, setQuery] = useState("");
   const [groupBy, setGroupBy] = useState<"namespace" | "node">("namespace");
   const [group, setGroup] = useState("");
@@ -273,7 +273,7 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
     setFiles(next);
     setActivePaths({ ...DEFAULT_PATHS });
     setDisabledPolicies(empty);
-    setExplorerOpen(false);
+    setExplorerOpen(true);
     setReview(null);
     setTemplate(TEMPLATES[0]?.id ?? "");
     setTab("policy");
@@ -393,7 +393,7 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
             {editorOpen && <label className="hidden min-w-0 flex-1 items-center gap-2 text-xs text-muted-foreground lg:flex">
               <span className="whitespace-nowrap">{lang === "vi" ? "Độ rộng" : "Width"}</span>
               <input aria-label={lang === "vi" ? "Độ rộng editor" : "Editor width"} type="range" min="25" max="60" value={editorWidth} onChange={(e) => setEditorWidth(Number(e.target.value))} className="w-full" />
-              <button type="button" className="shrink-0 underline" onClick={() => setEditorWidth(42)}>Reset</button>
+              <button type="button" className="shrink-0 underline" onClick={() => setEditorWidth(46)}>Reset</button>
             </label>}
             <div className={cn("shrink-0", !editorOpen && "ml-auto")}>
               <DropdownMenu>
@@ -476,12 +476,28 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
           )}
           <section className="overflow-hidden rounded-lg border bg-card">
             <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
-              <Segmented<Source>
-                label={t("editorAria")}
-                value={tab}
-                onChange={setTab}
-                options={SOURCES.map((s) => ({ value: s, label: t(`tab_${s}`) }))}
-              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 gap-1.5 px-2.5 text-xs"
+                data-testid="toggle-file-rail"
+                aria-expanded={explorerOpen}
+                aria-label={t("toggleFileRail")}
+                onClick={() => setExplorerOpen((open) => !open)}
+              >
+                <PanelLeft className="size-3.5" />
+                <span>{t("filesLabel")}</span>
+                <span className="text-[11px] tabular-nums text-muted-foreground">({files.length})</span>
+              </Button>
+              {!explorerOpen && (
+                <Segmented<Source>
+                  label={t("editorAria")}
+                  value={tab}
+                  onChange={setTab}
+                  options={SOURCES.map((s) => ({ value: s, label: t(`tab_${s}`) }))}
+                />
+              )}
               <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
                 <Select
                   value={template}
@@ -502,7 +518,7 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
                     applyFiles(nextFiles, empty);
                   }}
                 >
-                  <SelectTrigger aria-label={t("examples")} className="h-8 w-[200px] max-w-full text-xs">
+                  <SelectTrigger aria-label={t("examples")} className="h-8 w-[190px] max-w-full text-xs">
                     <SelectValue placeholder={t("examples")} />
                   </SelectTrigger>
                   <SelectContent>
@@ -582,80 +598,108 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
                 </div>
               </div>
             )}
-            <WorkspaceFiles
-              role={tab}
-              entries={files}
-              appliedEntries={appliedFiles}
-              activePath={activeFile?.path ?? null}
-              open={explorerOpen}
-              errorPaths={errorPaths}
-              lang={lang}
-              t={t}
-              onToggleOpen={() => setExplorerOpen((open) => !open)}
-              onSelect={(path) => setActivePaths((prev) => ({ ...prev, [tab]: path }))}
-              onAdd={addFileInTab}
-              onToggleEnabled={(path) => {
-                const next = toggleWorkspaceFile(latestFiles.current, path);
-                setFiles(next);
-                applyFiles(next, disabledPolicies);
-              }}
-              onChangeRole={(path, nextRole) => {
-                const next = setWorkspaceFileRole(latestFiles.current, path, nextRole);
-                setFiles(next);
-                setActivePaths((prev) => ({ ...prev, [nextRole]: path }));
-                const changed = next.find((entry) => entry.path === path);
-                if (changed?.enabled) applyFiles(next, disabledPolicies);
-              }}
-              onRename={(oldPath, newPath) => {
-                const res = renameWorkspaceFile(latestFiles.current, oldPath, newPath);
-                if (!res.ok) return res;
-                setFiles(res.entries);
-                setActivePaths((prev) => (prev[tab] === oldPath ? { ...prev, [tab]: res.path } : prev));
-                return { ok: true, path: res.path };
-              }}
-              onDelete={(path) => {
-                const wasEnabled = latestFiles.current.find((entry) => entry.path === path)?.enabled ?? false;
-                const next = deleteWorkspaceFile(latestFiles.current, path);
-                setFiles(next);
-                if (wasEnabled) applyFiles(next, disabledPolicies);
-              }}
-            />
-            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b bg-muted px-3 py-1.5 text-xs">
-              <p className="truncate text-muted-foreground">{learn ? t(`hint_${tab}`) : (activeFile?.path ?? `${tab}.yaml`)}</p>
-              <p data-testid="save-state" className={cn("shrink-0 font-medium", dirty ? "text-audit-ink" : "text-allow")}>
-                {dirty ? t("unsaved") : t("applied")}
-              </p>
-            </div>
-            {tab === "resources" && (
-              <p className="border-b bg-muted px-3 py-1 text-[11px] text-muted-foreground">{t("secretNote")}</p>
-            )}
-            <div className={cn("h-[460px]", learn ? "lg:h-[calc(100vh-19.5rem)]" : "lg:h-[calc(100vh-12rem)]", "lg:min-h-[380px]")}>
-              {activeFile ? (
-                <ClientOnly fallback={null}>
-                  <Suspense
-                    fallback={<p className="p-3 text-sm text-muted-foreground">{t("loadingEditor")}</p>}
-                  >
-                    <YamlEditor
-                      key={`${tab}:${activeFile.path}`}
-                      reveal={tab === "resources" ? reveal : null}
-                      revealRule={tab === "policy" ? revealRule : null}
-                      revealLine={revealLine}
-                      label={t(`tab_${tab}`)}
-                      value={activeFile.content}
-                      onChange={(value) => setFiles((prev) => updateWorkspaceFileContent(prev, activeFile.path, value))}
-                      onSave={() => apply(latestFiles.current)}
-                    />
-                  </Suspense>
-                </ClientOnly>
-              ) : (
-                <div className="flex h-full flex-col items-center justify-center gap-2 p-4 text-center text-xs text-muted-foreground">
-                  <p>{t("noFilesInTab")}</p>
-                  <Button size="sm" variant="outline" onClick={addFileInTab}>
-                    <FilePlus2 className="size-3.5" />
-                    {t("newFile")}
-                  </Button>
-                </div>
+            <div
+              className={cn(
+                "grid grid-cols-1",
+                explorerOpen ? "md:grid-cols-[208px_minmax(0,1fr)]" : "md:grid-cols-1",
+                learn ? "lg:h-[calc(100vh-19.5rem)]" : "lg:h-[calc(100vh-12rem)]",
+                "lg:min-h-[400px]",
               )}
+            >
+              {explorerOpen && (
+                <WorkspaceFiles
+                  role={tab}
+                  entries={files}
+                  appliedEntries={appliedFiles}
+                  activePath={activeFile?.path ?? null}
+                  errorPaths={errorPaths}
+                  lang={lang}
+                  t={t}
+                  onChangeTab={setTab}
+                  onSelect={(path) => setActivePaths((prev) => ({ ...prev, [tab]: path }))}
+                  onAdd={addFileInTab}
+                  onToggleEnabled={(path) => {
+                    const next = toggleWorkspaceFile(latestFiles.current, path);
+                    setFiles(next);
+                    applyFiles(next, disabledPolicies);
+                  }}
+                  onRename={(oldPath, newPath) => {
+                    const res = renameWorkspaceFile(latestFiles.current, oldPath, newPath);
+                    if (!res.ok) return res;
+                    setFiles(res.entries);
+                    setActivePaths((prev) => (prev[tab] === oldPath ? { ...prev, [tab]: res.path } : prev));
+                    return { ok: true, path: res.path };
+                  }}
+                  onDelete={(path) => {
+                    const wasEnabled = latestFiles.current.find((entry) => entry.path === path)?.enabled ?? false;
+                    const next = deleteWorkspaceFile(latestFiles.current, path);
+                    setFiles(next);
+                    if (wasEnabled) applyFiles(next, disabledPolicies);
+                  }}
+                />
+              )}
+              <div className="flex min-h-0 min-w-0 flex-col">
+                <div className="flex items-center gap-2 border-b bg-muted px-3 py-1.5 text-xs">
+                  <p className="min-w-0 flex-1 truncate text-muted-foreground" title={activeFile?.path ?? `${tab}.yaml`}>
+                    {learn ? t(`hint_${tab}`) : (activeFile?.path ?? `${tab}.yaml`)}
+                  </p>
+                  {activeFile && (
+                    <select
+                      aria-label={t("fileRoleLabel")}
+                      value={activeFile.role}
+                      onChange={(e) => {
+                        const nextRole = e.target.value as Source;
+                        const next = setWorkspaceFileRole(latestFiles.current, activeFile.path, nextRole);
+                        setFiles(next);
+                        setTab(nextRole);
+                        setActivePaths((prev) => ({ ...prev, [nextRole]: activeFile.path }));
+                        if (activeFile.enabled) applyFiles(next, disabledPolicies);
+                      }}
+                      className="h-6 shrink-0 rounded border bg-background px-1.5 text-[11px] text-foreground"
+                    >
+                      {SOURCES.map((s) => (
+                        <option key={s} value={s}>
+                          {t(`tab_${s}`)}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <p data-testid="save-state" className={cn("shrink-0 font-medium", dirty ? "text-audit-ink" : "text-allow")}>
+                    {dirty ? t("unsaved") : t("applied")}
+                  </p>
+                </div>
+                {tab === "resources" && (
+                  <p className="border-b bg-muted px-3 py-1 text-[11px] text-muted-foreground">{t("secretNote")}</p>
+                )}
+                <div className="h-[400px] min-h-0 flex-1 md:h-[460px] lg:h-auto lg:min-h-[380px]">
+                  {activeFile ? (
+                    <ClientOnly fallback={null}>
+                      <Suspense
+                        fallback={<p className="p-3 text-sm text-muted-foreground">{t("loadingEditor")}</p>}
+                      >
+                        <YamlEditor
+                          key={`${tab}:${activeFile.path}`}
+                          reveal={tab === "resources" ? reveal : null}
+                          revealRule={tab === "policy" ? revealRule : null}
+                          revealLine={revealLine}
+                          label={t(`tab_${tab}`)}
+                          value={activeFile.content}
+                          onChange={(value) => setFiles((prev) => updateWorkspaceFileContent(prev, activeFile.path, value))}
+                          onSave={() => apply(latestFiles.current)}
+                        />
+                      </Suspense>
+                    </ClientOnly>
+                  ) : (
+                    <div className="flex h-full flex-col items-center justify-center gap-2 p-4 text-center text-xs text-muted-foreground">
+                      <p>{t("noFilesInTab")}</p>
+                      <Button size="sm" variant="outline" onClick={addFileInTab}>
+                        <FilePlus2 className="size-3.5" />
+                        {t("newFile")}
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
             {errors.length > 0 && (
               <div role="alert" className="border-t border-block/40 bg-block/10 px-3 py-2 text-xs">

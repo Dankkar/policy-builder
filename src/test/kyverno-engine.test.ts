@@ -126,3 +126,35 @@ describe("Kyverno engine", () => {
     expect(matchPattern(pod, { spec: { "X(hostPID)": "null" } }).ok).toBe(true);
   });
 });
+
+
+describe("Incomplete policy evaluation", () => {
+  it("does not report a resource as passed when another matching rule is unsupported", () => {
+    const policy = `${template("disallow-latest")}
+---
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: unsupported-rule
+spec:
+  rules:
+    - name: unsupported-context
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+      context:
+        - name: example
+          variable:
+            value: example
+      validate:
+        message: example
+        pattern:
+          metadata:
+            name: "*"
+`;
+    const result = run(policy);
+    expect(outcome(result, "Pod/shop/cart")).toBe("unknown");
+    expect(outcome(result, "Pod/shop/catalog")).toBe("blocked");
+  });
+});

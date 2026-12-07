@@ -1,7 +1,7 @@
 import { ClientOnly } from "@tanstack/react-router";
-import { Play, PanelLeft, PanelLeftClose, PanelLeftOpen, Database, Server, Globe, BarChart3, Boxes, RotateCcw, FolderOpen, Download, Upload, ChevronDown, FileCode2, FilePlus2 } from "lucide-react";
+import { Play, PanelLeft, PanelLeftClose, PanelLeftOpen, Database, Server, Globe, BarChart3, Boxes, RotateCcw, FolderOpen, Download, Upload, ChevronDown, FileCode2, FilePlus2, Search, ShieldCheck } from "lucide-react";
 import { workloadIcon } from "@/lib/kyverno/workload-icon";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -36,7 +36,6 @@ import type {
   EngineInput,
   Evaluation,
   Lang,
-  Mode,
   Outcome,
   ResourceResult,
   Source,
@@ -89,14 +88,12 @@ const mostSevere = (resources: ResourceResult[]): string | null => {
 
 interface Props {
   lang: Lang;
-  mode: Mode;
   onLang: (lang: Lang) => void;
-  onMode: (mode: Mode) => void;
 }
 
-export function Studio({ lang, mode, onLang, onMode }: Props) {
+export function Studio({ lang, onLang }: Props) {
   const t = useMemo(() => makeT(lang), [lang]);
-  const learn = mode === "learn";
+  const mainRef = useRef<HTMLElement>(null);
   const [files, setFiles] = useState<WorkspaceEntry[]>(() => createDefaultWorkspace(INITIAL));
   const [appliedFiles, setAppliedFiles] = useState<WorkspaceEntry[]>(() => createDefaultWorkspace(INITIAL));
   const [activePaths, setActivePaths] = useState<Record<Source, string>>({ ...DEFAULT_PATHS });
@@ -216,8 +213,7 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
       resources: firstPath("resources"),
       context: firstPath("context"),
     });
-    const hasMulti = SOURCES.some((role) => nextFiles.filter((entry) => entry.role === role).length > 1);
-    setExplorerOpen(hasMulti);
+    setExplorerOpen(true);
     if (applyFiles(nextFiles, nextDisabled)) setDisabledPolicies(nextDisabled);
   };
 
@@ -351,26 +347,69 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
     () => Object.fromEntries(OUTCOMES.map((o) => [o, t(OUTCOME_META[o].label)])) as Record<Outcome, string>,
     [t],
   );
+  const startResize = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const main = mainRef.current;
+    if (!main) return;
+    e.preventDefault();
+    const rect = main.getBoundingClientRect();
+    const onMove = (moveEvent: PointerEvent) => {
+      if (rect.width <= 0) return;
+      const pct = ((moveEvent.clientX - rect.left) / rect.width) * 100;
+      setEditorWidth(Math.min(60, Math.max(28, Math.round(pct))));
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+
   const scoreTone =
     score?.value == null ? "text-muted-foreground" : score.value >= 90 ? "text-allow" : score.value >= 60 ? "text-audit-ink" : "text-block";
 
   return (
-    <div className="min-h-screen">
-      <header className="border-b bg-card">
-        <div className="mx-auto flex max-w-[1700px] flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
-          <div className="mr-auto min-w-0">
-            <h1 className="font-display text-lg font-semibold tracking-tight">Kyverno Policy Studio</h1>
-            <p className="text-xs text-muted-foreground">{t("tagline")}</p>
+    <div className="flex min-h-screen flex-col">
+      <header className="sticky top-0 z-20 border-b bg-card">
+        <div className="mx-auto flex max-w-[1900px] flex-wrap items-center gap-3 px-4 py-2.5">
+          <div className="mr-auto flex min-w-0 items-center gap-2">
+            <ShieldCheck className="size-4 shrink-0 text-primary" aria-hidden />
+            <h1 className="truncate text-sm font-semibold tracking-tight text-foreground">Kyverno Policy Studio</h1>
           </div>
-          <Segmented<Mode>
-            label={t("modeAria")}
-            value={mode}
-            onChange={onMode}
-            options={[
-              { value: "learn", label: t("modeLearn") },
-              { value: "expert", label: t("modeExpert") },
-            ]}
-          />
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="sm" variant="outline" className="h-8 gap-1.5" data-testid="workspace-menu">
+                <FolderOpen className="size-3.5" />
+                {t("wsMenu")}
+                <ChevronDown className="size-3 opacity-70" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuItem onSelect={() => yamlFileInput.current?.click()}>
+                <FileCode2 className="mr-2 size-4" />
+                {t("importYamlFiles")}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => folderInput.current?.click()}>
+                <FolderOpen className="mr-2 size-4" />
+                {t("importFolder")}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => wsInput.current?.click()}>
+                <Upload className="mr-2 size-4" />
+                {t("openWs")}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={exportWorkspace}>
+                <Download className="mr-2 size-4" />
+                {t("saveWs")}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={resetWorkspace}>
+                <RotateCcw className="mr-2 size-4" />
+                {t("resetWs")}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <span className="hidden h-4 w-px bg-border sm:block" aria-hidden />
           <Segmented<Lang>
             label={t("langAria")}
             value={lang}
@@ -380,190 +419,273 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
               { value: "en", label: "English" },
             ]}
           />
+          <input
+            ref={yamlFileInput}
+            type="file"
+            multiple
+            accept=".yaml,.yml"
+            className="hidden"
+            onChange={(e) => {
+              void onFilesPicked(e.target.files);
+              e.target.value = "";
+            }}
+          />
+          <input
+            ref={folderInput}
+            type="file"
+            multiple
+            className="hidden"
+            {...({ webkitdirectory: "" } as Record<string, string>)}
+            onChange={(e) => {
+              void onFilesPicked(e.target.files);
+              e.target.value = "";
+            }}
+          />
+          <input
+            ref={wsInput}
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            onChange={(e) => {
+              void onWorkspacePicked(e.target.files);
+              e.target.value = "";
+            }}
+          />
         </div>
       </header>
 
-      <main style={{ "--editor-width": editorOpen ? `${editorWidth}%` : "3.5rem" } as React.CSSProperties} className="mx-auto grid max-w-[1900px] gap-4 px-4 py-4 motion-safe:transition-[grid-template-columns] motion-safe:duration-300 motion-safe:ease-out lg:grid-cols-[var(--editor-width)_minmax(0,1fr)]">
+      <main
+        ref={mainRef}
+        style={{ "--editor-width": editorOpen ? `${editorWidth}%` : "3rem" } as React.CSSProperties}
+        className="mx-auto grid w-full max-w-[1900px] flex-1 gap-4 px-4 py-4 motion-safe:transition-[grid-template-columns] motion-safe:duration-200 motion-safe:ease-out lg:grid-cols-[var(--editor-width)_minmax(0,1fr)]"
+      >
         {/* ---------- editor ---------- */}
-        <div className="min-w-0 space-y-3 lg:sticky lg:top-4 lg:self-start">
-          <div className="flex items-center gap-2 rounded-lg border bg-card p-2">
-            <Button variant="ghost" size="sm" onClick={() => setEditorOpen((open) => !open)} aria-expanded={editorOpen} aria-controls="editor-content" aria-label={editorOpen ? (lang === "vi" ? "Thu gọn editor" : "Collapse editor") : (lang === "vi" ? "Mở editor" : "Open editor")}>
-              {editorOpen ? <PanelLeftClose /> : <PanelLeftOpen />}
-            </Button>
-            {editorOpen && <label className="hidden min-w-0 flex-1 items-center gap-2 text-xs text-muted-foreground lg:flex">
-              <span className="whitespace-nowrap">{lang === "vi" ? "Độ rộng" : "Width"}</span>
-              <input aria-label={lang === "vi" ? "Độ rộng editor" : "Editor width"} type="range" min="25" max="60" value={editorWidth} onChange={(e) => setEditorWidth(Number(e.target.value))} className="w-full" />
-              <button type="button" className="shrink-0 underline" onClick={() => setEditorWidth(46)}>Reset</button>
-            </label>}
-            <div className={cn("shrink-0", !editorOpen && "ml-auto")}>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button size="sm" variant="outline" className="h-8 gap-1.5" data-testid="workspace-menu">
-                    <FolderOpen className="size-3.5" />
-                    {t("wsMenu")}
-                    <ChevronDown className="size-3 opacity-70" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-56">
-                  <DropdownMenuItem onSelect={() => yamlFileInput.current?.click()}>
-                    <FileCode2 className="mr-2 size-4" />
-                    {t("importYamlFiles")}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => folderInput.current?.click()}>
-                    <FolderOpen className="mr-2 size-4" />
-                    {t("importFolder")}
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onSelect={() => wsInput.current?.click()}>
-                    <Upload className="mr-2 size-4" />
-                    {t("openWs")}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={exportWorkspace}>
-                    <Download className="mr-2 size-4" />
-                    {t("saveWs")}
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onSelect={resetWorkspace}>
-                    <RotateCcw className="mr-2 size-4" />
-                    {t("resetWs")}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-            <input
-              ref={yamlFileInput}
-              type="file"
-              multiple
-              accept=".yaml,.yml"
-              className="hidden"
-              onChange={(e) => {
-                void onFilesPicked(e.target.files);
-                e.target.value = "";
-              }}
-            />
-            <input
-              ref={folderInput}
-              type="file"
-              multiple
-              className="hidden"
-              {...({ webkitdirectory: "" } as Record<string, string>)}
-              onChange={(e) => {
-                void onFilesPicked(e.target.files);
-                e.target.value = "";
-              }}
-            />
-            <input
-              ref={wsInput}
-              type="file"
-              accept=".json,application/json"
-              className="hidden"
-              onChange={(e) => {
-                void onWorkspacePicked(e.target.files);
-                e.target.value = "";
-              }}
-            />
-          </div>
-          <div id="editor-content" className={editorOpen ? "space-y-3" : "hidden"}>
-          {learn && (
-            <div className="rounded-lg border border-primary/25 bg-accent p-3">
-              <p className="font-display text-sm font-semibold text-accent-foreground">{t("howTitle")}</p>
-              <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-sm text-accent-foreground">
-                <li>{t("how1")}</li>
-                <li>{t("how2")}</li>
-                <li>{t("how3")}</li>
-              </ol>
+        <div className="relative min-w-0 lg:sticky lg:top-14 lg:self-start">
+          {editorOpen && (
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label={t("resizeEditor")}
+              title={t("resizeEditor")}
+              onPointerDown={startResize}
+              onDoubleClick={() => setEditorWidth(46)}
+              className="group absolute -right-2.5 top-2 bottom-2 z-10 hidden w-2 cursor-col-resize items-center justify-center lg:flex"
+            >
+              <span className="h-8 w-0.5 rounded-full bg-border transition-colors group-hover:h-12 group-hover:bg-primary/60" />
             </div>
           )}
-          <section className="overflow-hidden rounded-lg border bg-card">
-            <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
+          {!editorOpen && (
+            <div className="flex justify-center rounded-lg border bg-card p-1.5 shadow-[0_1px_2px_oklch(0.24_0.035_258/0.04)]">
               <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-8 gap-1.5 px-2.5 text-xs"
-                data-testid="toggle-file-rail"
-                aria-expanded={explorerOpen}
-                aria-label={t("toggleFileRail")}
-                onClick={() => setExplorerOpen((open) => !open)}
+                variant="ghost"
+                size="icon"
+                className="size-8"
+                onClick={() => setEditorOpen(true)}
+                aria-expanded={false}
+                aria-controls="editor-content"
+                aria-label={lang === "vi" ? "Mở editor" : "Open editor"}
               >
-                <PanelLeft className="size-3.5" />
-                <span>{t("filesLabel")}</span>
-                <span className="text-[11px] tabular-nums text-muted-foreground">({files.length})</span>
+                <PanelLeftOpen className="size-4" />
               </Button>
-              {!explorerOpen && (
-                <Segmented<Source>
-                  label={t("editorAria")}
-                  value={tab}
-                  onChange={setTab}
-                  options={SOURCES.map((s) => ({ value: s, label: t(`tab_${s}`) }))}
-                />
-              )}
-              <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
-                <Select
-                  value={template}
-                  onValueChange={(id) => {
-                    const tpl = TEMPLATES.find((x) => x.id === id);
-                    if (!tpl) return;
-                    setTemplate(id);
-                    setTab("policy");
-                    const nonPolicy = latestFiles.current.filter((entry) => entry.role !== "policy");
-                    const nextFiles: WorkspaceEntry[] = [
-                      { path: DEFAULT_PATHS.policy, role: "policy", content: tpl.yaml, enabled: true },
-                      ...nonPolicy,
-                    ];
-                    const empty = new Set<string>();
-                    setFiles(nextFiles);
-                    setActivePaths((prev) => ({ ...prev, policy: DEFAULT_PATHS.policy }));
-                    setDisabledPolicies(empty);
-                    applyFiles(nextFiles, empty);
-                  }}
-                >
-                  <SelectTrigger aria-label={t("examples")} className="h-8 w-[190px] max-w-full text-xs">
-                    <SelectValue placeholder={t("examples")} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {TEMPLATES.map((tpl) => (
-                      <SelectItem key={tpl.id} value={tpl.id}>
-                        {tpl.title[lang]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Button size="sm" className="h-8" onClick={() => apply(latestFiles.current)}>
-                  <Play />
-                  {t("save")}
-                </Button>
-              </div>
             </div>
-            {review && (
-              <div className="border-b bg-accent p-3" data-testid="import-review">
-                <p className="font-display text-sm font-semibold text-accent-foreground">{t("reviewTitle")}</p>
-                <ul className="mt-1 max-h-48 space-y-1 overflow-auto">
-                  {review.map((item) => (
-                    <li key={item.path} className="flex flex-wrap items-center gap-2 text-xs">
-                      <label className="inline-flex min-w-0 items-center gap-1">
-                        <input
-                          type="checkbox"
-                          checked={reviewChecked.has(item.path)}
-                          aria-label={item.path}
-                          onChange={() =>
-                            setReviewChecked((prev) => {
-                              const n = new Set(prev);
-                              if (n.has(item.path)) n.delete(item.path);
-                              else n.add(item.path);
-                              return n;
-                            })
+          )}
+          <div id="editor-content" className={editorOpen ? "block" : "hidden"}>
+            <section className="overflow-hidden rounded-lg border bg-card shadow-[0_1px_2px_oklch(0.24_0.035_258/0.04)]">
+              <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="size-8 shrink-0"
+                  onClick={() => setEditorOpen(false)}
+                  aria-expanded={editorOpen}
+                  aria-controls="editor-content"
+                  aria-label={lang === "vi" ? "Thu gọn editor" : "Collapse editor"}
+                >
+                  <PanelLeftClose className="size-4" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 gap-1.5 px-2.5 text-xs"
+                  data-testid="toggle-file-rail"
+                  aria-expanded={explorerOpen}
+                  aria-label={t("toggleFileRail")}
+                  onClick={() => setExplorerOpen((open) => !open)}
+                >
+                  <PanelLeft className="size-3.5" />
+                  <span>{t("filesLabel")}</span>
+                  <span className="text-[11px] tabular-nums text-muted-foreground">({files.length})</span>
+                </Button>
+                {!explorerOpen && (
+                  <Segmented<Source>
+                    label={t("editorAria")}
+                    value={tab}
+                    onChange={setTab}
+                    options={SOURCES.map((s) => ({ value: s, label: t(`tab_${s}`) }))}
+                  />
+                )}
+                <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
+                  <Select
+                    value={template}
+                    onValueChange={(id) => {
+                      const tpl = TEMPLATES.find((x) => x.id === id);
+                      if (!tpl) return;
+                      setTemplate(id);
+                      setTab("policy");
+                      const nonPolicy = latestFiles.current.filter((entry) => entry.role !== "policy");
+                      const nextFiles: WorkspaceEntry[] = [
+                        { path: DEFAULT_PATHS.policy, role: "policy", content: tpl.yaml, enabled: true },
+                        ...nonPolicy,
+                      ];
+                      const empty = new Set<string>();
+                      setFiles(nextFiles);
+                      setActivePaths((prev) => ({ ...prev, policy: DEFAULT_PATHS.policy }));
+                      setDisabledPolicies(empty);
+                      applyFiles(nextFiles, empty);
+                    }}
+                  >
+                    <SelectTrigger aria-label={t("examples")} className="h-8 w-[190px] max-w-full text-xs">
+                      <SelectValue placeholder={t("examples")} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {TEMPLATES.map((tpl) => (
+                        <SelectItem key={tpl.id} value={tpl.id}>
+                          {tpl.title[lang]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Button size="sm" className="h-8" onClick={() => apply(latestFiles.current)}>
+                    <Play />
+                    {t("save")}
+                  </Button>
+                </div>
+              </div>
+              {review && (
+                <div className="border-b bg-accent p-3" data-testid="import-review">
+                  <p className="text-[13px] font-semibold text-accent-foreground">{t("reviewTitle")}</p>
+                  <ul className="mt-1.5 max-h-48 space-y-1 overflow-auto">
+                    {review.map((item) => (
+                      <li key={item.path} className="flex flex-wrap items-center gap-2 text-xs">
+                        <label className="inline-flex min-w-0 items-center gap-1">
+                          <input
+                            type="checkbox"
+                            checked={reviewChecked.has(item.path)}
+                            aria-label={item.path}
+                            onChange={() =>
+                              setReviewChecked((prev) => {
+                                const n = new Set(prev);
+                                if (n.has(item.path)) n.delete(item.path);
+                                else n.add(item.path);
+                                return n;
+                              })
+                            }
+                          />
+                          <span className="truncate font-mono">{item.path}</span>
+                        </label>
+                        <select
+                          aria-label={`${item.path} role`}
+                          value={item.role}
+                          className="h-7 rounded-md border bg-background px-1"
+                          onChange={(e) =>
+                            setReview((items) => items?.map((x) => (x.path === item.path ? { ...x, role: e.target.value as Source } : x)) ?? null)
                           }
-                        />
-                        <span className="truncate font-mono">{item.path}</span>
-                      </label>
+                        >
+                          {SOURCES.map((s) => (
+                            <option key={s} value={s}>
+                              {t(`tab_${s}`)}
+                            </option>
+                          ))}
+                        </select>
+                        <span className={item.error ? "font-medium text-block" : "text-muted-foreground"}>
+                          {item.error ? item.error : `${item.docs} doc · ${item.kinds.join(", ") || "?"}`}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  <label className="mt-2 inline-flex items-center gap-1.5 text-xs text-accent-foreground">
+                    <input
+                      type="checkbox"
+                      checked={replaceDefaults}
+                      onChange={(e) => setReplaceDefaults(e.target.checked)}
+                    />
+                    {t("replaceDefaults")}
+                  </label>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <Button size="sm" className="h-8" onClick={() => confirmReview(true)}>
+                      {t("importAddRun")}
+                    </Button>
+                    <Button size="sm" variant="outline" className="h-8" onClick={() => confirmReview(false)}>
+                      {t("importAddDraft")}
+                    </Button>
+                    <Button size="sm" variant="ghost" className="h-8" onClick={() => setReview(null)}>
+                      {t("importCancel")}
+                    </Button>
+                  </div>
+                </div>
+              )}
+              <div
+                className={cn(
+                  "grid grid-cols-1",
+                  explorerOpen ? "md:grid-cols-[208px_minmax(0,1fr)]" : "md:grid-cols-1",
+                  "lg:h-[calc(100vh-9.5rem)] lg:min-h-[460px]",
+                )}
+              >
+                {explorerOpen && (
+                  <WorkspaceFiles
+                    role={tab}
+                    entries={files}
+                    appliedEntries={appliedFiles}
+                    activePath={activeFile?.path ?? null}
+                    errorPaths={errorPaths}
+                    lang={lang}
+                    t={t}
+                    onChangeTab={setTab}
+                    onSelect={(path) => setActivePaths((prev) => ({ ...prev, [tab]: path }))}
+                    onAdd={addFileInTab}
+                    onToggleEnabled={(path) => {
+                      const next = toggleWorkspaceFile(latestFiles.current, path);
+                      setFiles(next);
+                      applyFiles(next, disabledPolicies);
+                    }}
+                    onRename={(oldPath, newPath) => {
+                      const res = renameWorkspaceFile(latestFiles.current, oldPath, newPath);
+                      if (!res.ok) return res;
+                      setFiles(res.entries);
+                      setActivePaths((prev) => (prev[tab] === oldPath ? { ...prev, [tab]: res.path } : prev));
+                      return { ok: true, path: res.path };
+                    }}
+                    onDelete={(path) => {
+                      const wasEnabled = latestFiles.current.find((entry) => entry.path === path)?.enabled ?? false;
+                      const next = deleteWorkspaceFile(latestFiles.current, path);
+                      setFiles(next);
+                      if (wasEnabled) applyFiles(next, disabledPolicies);
+                    }}
+                  />
+                )}
+                <div className="flex min-h-0 min-w-0 flex-col">
+                  <div className="flex items-center gap-2 border-b bg-muted/40 px-3 py-1.5 text-xs">
+                    <p
+                      className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground"
+                      title={activeFile?.path ?? `${tab}.yaml`}
+                    >
+                      {activeFile?.path ?? `${tab}.yaml`}
+                    </p>
+                    {activeFile && (
                       <select
-                        aria-label={`${item.path} role`}
-                        value={item.role}
-                        className="h-7 rounded-md border bg-background px-1"
-                        onChange={(e) =>
-                          setReview((items) => items?.map((x) => (x.path === item.path ? { ...x, role: e.target.value as Source } : x)) ?? null)
-                        }
+                        aria-label={t("fileRoleLabel")}
+                        value={activeFile.role}
+                        onChange={(e) => {
+                          const nextRole = e.target.value as Source;
+                          const next = setWorkspaceFileRole(latestFiles.current, activeFile.path, nextRole);
+                          setFiles(next);
+                          setTab(nextRole);
+                          setActivePaths((prev) => ({ ...prev, [nextRole]: activeFile.path }));
+                          if (activeFile.enabled) applyFiles(next, disabledPolicies);
+                        }}
+                        className="h-6 shrink-0 rounded border bg-background px-1.5 text-[11px] text-foreground"
                       >
                         {SOURCES.map((s) => (
                           <option key={s} value={s}>
@@ -571,234 +693,189 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
                           </option>
                         ))}
                       </select>
-                      <span className={item.error ? "font-medium text-block" : "text-muted-foreground"}>
-                        {item.error ? item.error : `${item.docs} doc · ${item.kinds.join(", ") || "?"}`}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-                <label className="mt-2 inline-flex items-center gap-1.5 text-xs text-accent-foreground">
-                  <input
-                    type="checkbox"
-                    checked={replaceDefaults}
-                    onChange={(e) => setReplaceDefaults(e.target.checked)}
-                  />
-                  {t("replaceDefaults")}
-                </label>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  <Button size="sm" className="h-8" onClick={() => confirmReview(true)}>
-                    {t("importAddRun")}
-                  </Button>
-                  <Button size="sm" variant="outline" className="h-8" onClick={() => confirmReview(false)}>
-                    {t("importAddDraft")}
-                  </Button>
-                  <Button size="sm" variant="ghost" className="h-8" onClick={() => setReview(null)}>
-                    {t("importCancel")}
-                  </Button>
-                </div>
-              </div>
-            )}
-            <div
-              className={cn(
-                "grid grid-cols-1",
-                explorerOpen ? "md:grid-cols-[208px_minmax(0,1fr)]" : "md:grid-cols-1",
-                learn ? "lg:h-[calc(100vh-19.5rem)]" : "lg:h-[calc(100vh-12rem)]",
-                "lg:min-h-[400px]",
-              )}
-            >
-              {explorerOpen && (
-                <WorkspaceFiles
-                  role={tab}
-                  entries={files}
-                  appliedEntries={appliedFiles}
-                  activePath={activeFile?.path ?? null}
-                  errorPaths={errorPaths}
-                  lang={lang}
-                  t={t}
-                  onChangeTab={setTab}
-                  onSelect={(path) => setActivePaths((prev) => ({ ...prev, [tab]: path }))}
-                  onAdd={addFileInTab}
-                  onToggleEnabled={(path) => {
-                    const next = toggleWorkspaceFile(latestFiles.current, path);
-                    setFiles(next);
-                    applyFiles(next, disabledPolicies);
-                  }}
-                  onRename={(oldPath, newPath) => {
-                    const res = renameWorkspaceFile(latestFiles.current, oldPath, newPath);
-                    if (!res.ok) return res;
-                    setFiles(res.entries);
-                    setActivePaths((prev) => (prev[tab] === oldPath ? { ...prev, [tab]: res.path } : prev));
-                    return { ok: true, path: res.path };
-                  }}
-                  onDelete={(path) => {
-                    const wasEnabled = latestFiles.current.find((entry) => entry.path === path)?.enabled ?? false;
-                    const next = deleteWorkspaceFile(latestFiles.current, path);
-                    setFiles(next);
-                    if (wasEnabled) applyFiles(next, disabledPolicies);
-                  }}
-                />
-              )}
-              <div className="flex min-h-0 min-w-0 flex-col">
-                <div className="flex items-center gap-2 border-b bg-muted px-3 py-1.5 text-xs">
-                  <p className="min-w-0 flex-1 truncate text-muted-foreground" title={activeFile?.path ?? `${tab}.yaml`}>
-                    {learn ? t(`hint_${tab}`) : (activeFile?.path ?? `${tab}.yaml`)}
-                  </p>
-                  {activeFile && (
-                    <select
-                      aria-label={t("fileRoleLabel")}
-                      value={activeFile.role}
-                      onChange={(e) => {
-                        const nextRole = e.target.value as Source;
-                        const next = setWorkspaceFileRole(latestFiles.current, activeFile.path, nextRole);
-                        setFiles(next);
-                        setTab(nextRole);
-                        setActivePaths((prev) => ({ ...prev, [nextRole]: activeFile.path }));
-                        if (activeFile.enabled) applyFiles(next, disabledPolicies);
-                      }}
-                      className="h-6 shrink-0 rounded border bg-background px-1.5 text-[11px] text-foreground"
+                    )}
+                    <p
+                      data-testid="save-state"
+                      className={cn("shrink-0 text-[11px] font-medium", dirty ? "text-audit-ink" : "text-allow")}
                     >
-                      {SOURCES.map((s) => (
-                        <option key={s} value={s}>
-                          {t(`tab_${s}`)}
-                        </option>
-                      ))}
-                    </select>
+                      {dirty ? t("unsaved") : t("applied")}
+                    </p>
+                  </div>
+                  {tab === "resources" && (
+                    <p className="border-b bg-muted/30 px-3 py-1 text-[11px] text-muted-foreground">{t("secretNote")}</p>
                   )}
-                  <p data-testid="save-state" className={cn("shrink-0 font-medium", dirty ? "text-audit-ink" : "text-allow")}>
-                    {dirty ? t("unsaved") : t("applied")}
-                  </p>
-                </div>
-                {tab === "resources" && (
-                  <p className="border-b bg-muted px-3 py-1 text-[11px] text-muted-foreground">{t("secretNote")}</p>
-                )}
-                <div className="h-[400px] min-h-0 flex-1 md:h-[460px] lg:h-auto lg:min-h-[380px]">
-                  {activeFile ? (
-                    <ClientOnly fallback={null}>
-                      <Suspense
-                        fallback={<p className="p-3 text-sm text-muted-foreground">{t("loadingEditor")}</p>}
-                      >
-                        <YamlEditor
-                          key={`${tab}:${activeFile.path}`}
-                          reveal={tab === "resources" ? reveal : null}
-                          revealRule={tab === "policy" ? revealRule : null}
-                          revealLine={revealLine}
-                          label={t(`tab_${tab}`)}
-                          value={activeFile.content}
-                          onChange={(value) => setFiles((prev) => updateWorkspaceFileContent(prev, activeFile.path, value))}
-                          onSave={() => apply(latestFiles.current)}
-                        />
-                      </Suspense>
-                    </ClientOnly>
-                  ) : (
-                    <div className="flex h-full flex-col items-center justify-center gap-2 p-4 text-center text-xs text-muted-foreground">
-                      <p>{t("noFilesInTab")}</p>
-                      <Button size="sm" variant="outline" onClick={addFileInTab}>
-                        <FilePlus2 className="size-3.5" />
-                        {t("newFile")}
-                      </Button>
-                    </div>
-                  )}
+                  <div className="h-[400px] min-h-0 flex-1 md:h-[460px] lg:h-auto lg:min-h-[380px]">
+                    {activeFile ? (
+                      <ClientOnly fallback={null}>
+                        <Suspense
+                          fallback={<p className="p-3 text-sm text-muted-foreground">{t("loadingEditor")}</p>}
+                        >
+                          <YamlEditor
+                            key={`${tab}:${activeFile.path}`}
+                            reveal={tab === "resources" ? reveal : null}
+                            revealRule={tab === "policy" ? revealRule : null}
+                            revealLine={revealLine}
+                            label={t(`tab_${tab}`)}
+                            value={activeFile.content}
+                            onChange={(value) => setFiles((prev) => updateWorkspaceFileContent(prev, activeFile.path, value))}
+                            onSave={() => apply(latestFiles.current)}
+                          />
+                        </Suspense>
+                      </ClientOnly>
+                    ) : (
+                      <div className="flex h-full flex-col items-center justify-center gap-2 p-4 text-center text-xs text-muted-foreground">
+                        <p>{t("noFilesInTab")}</p>
+                        <Button size="sm" variant="outline" onClick={addFileInTab}>
+                          <FilePlus2 className="size-3.5" />
+                          {t("newFile")}
+                        </Button>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
-            {errors.length > 0 && (
-              <div role="alert" className="border-t border-block/40 bg-block/10 px-3 py-2 text-xs">
-                <p className="font-medium text-block">{t("errTitle")}</p>
-                <ul className="mt-1 space-y-0.5">
-                  {errors.map((e, i) => {
-                    const lineNum = e.localLine ?? e.line;
-                    const text = `${t(`tab_${e.source}`)}${e.filePath ? ` · ${e.filePath}` : ""}${lineNum ? ` (${t("line")} ${lineNum})` : ""}: ${e.message[lang]}`;
-                    return (
-                      <li key={i} className="font-mono">
-                        {e.filePath ? (
-                          <button
-                            type="button"
-                            className="text-left underline decoration-dotted underline-offset-2 hover:text-primary"
-                            onClick={() => {
-                              setTab(e.source);
-                              setActivePaths((prev) => ({ ...prev, [e.source]: e.filePath! }));
-                              setEditorOpen(true);
-                              setReveal(null);
-                              setRevealRule(null);
-                              setRevealLine((prev) => ({ line: lineNum ?? 1, request: (prev?.request ?? 0) + 1 }));
-                            }}
-                          >
-                            {text}
-                          </button>
-                        ) : (
-                          text
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            )}
-          </section>
+              {errors.length > 0 && (
+                <div role="alert" className="border-t border-block/30 bg-block/8 px-3.5 py-2.5 text-xs">
+                  <p className="font-medium text-block">{t("errTitle")}</p>
+                  <ul className="mt-1 space-y-0.5">
+                    {errors.map((e, i) => {
+                      const lineNum = e.localLine ?? e.line;
+                      const text = `${t(`tab_${e.source}`)}${e.filePath ? ` · ${e.filePath}` : ""}${lineNum ? ` (${t("line")} ${lineNum})` : ""}: ${e.message[lang]}`;
+                      return (
+                        <li key={i} className="font-mono">
+                          {e.filePath ? (
+                            <button
+                              type="button"
+                              className="cursor-pointer text-left underline decoration-dotted underline-offset-2 hover:text-primary"
+                              onClick={() => {
+                                setTab(e.source);
+                                setActivePaths((prev) => ({ ...prev, [e.source]: e.filePath! }));
+                                setEditorOpen(true);
+                                setReveal(null);
+                                setRevealRule(null);
+                                setRevealLine((prev) => ({ line: lineNum ?? 1, request: (prev?.request ?? 0) + 1 }));
+                              }}
+                            >
+                              {text}
+                            </button>
+                          ) : (
+                            text
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+            </section>
           </div>
         </div>
 
         {/* ---------- cluster ---------- */}
         <div className="min-w-0 space-y-4">
-          <section className="rounded-lg border bg-card p-3" data-testid="score">
-            <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-4">
-              <div className="text-center">
-                <p className={cn("font-display text-4xl font-semibold leading-none", scoreTone)} data-testid="score-value">
+          <section
+            className="rounded-lg border bg-card px-4 py-3.5 shadow-[0_1px_2px_oklch(0.24_0.035_258/0.04)]"
+            data-testid="score"
+          >
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <div className="flex items-baseline gap-2.5">
+                <p className={cn("text-3xl font-semibold leading-none tabular-nums tracking-tight", scoreTone)} data-testid="score-value">
                   {score?.value ?? "–"}
-                  <span className="text-base font-medium text-muted-foreground">/100</span>
+                  <span className="text-sm font-medium text-muted-foreground">/100</span>
                 </p>
-                <p className="mt-1 text-xs font-medium">{t("score")}</p>
+                <p className="text-xs font-medium text-muted-foreground">{t("score")}</p>
               </div>
-              <div className="min-w-0">
-                <div className="flex h-2.5 overflow-hidden rounded-sm bg-muted" aria-hidden>
-                  {score &&
-                    OUTCOMES.map((o) => {
-                      const n = resources.filter((r) => r.outcome === o).length;
-                      return n ? <span key={o} className={BAR[o]} style={{ width: `${(100 * n) / score.total}%` }} /> : null;
-                    })}
-                </div>
-                <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
-                  {OUTCOMES.map((o) => {
-                    const n = resources.filter((r) => r.outcome === o).length;
-                    return (
-                      <li key={o} data-outcome={o} className="flex items-center gap-1.5 text-xs">
-                        <span className={cn("size-2.5 rounded-xs", OUTCOME_META[o].dot)} aria-hidden />
-                        <span className="font-mono font-medium">{n}</span>
-                        <span className="text-muted-foreground">{t(OUTCOME_META[o].label)}</span>
-                      </li>
-                    );
-                  })}
-                </ul>
-                <p className="mt-1.5 text-xs text-muted-foreground">
-                  {score?.value == null ? t("scoreNone") : learn ? t("scoreHint") : `${score.inScope}/${score.total} ${t("inScope")}`}
-                </p>
-                {evaluation && !evaluation.complete && (
-                  <p className="mt-1 text-xs font-medium text-audit-ink" data-testid="incomplete-note">
-                    {t("incRun")}
-                    {evaluation.unevaluatedRules > 0 ? ` (${evaluation.unevaluatedRules} ${t("incRules")})` : ""}
-                  </p>
-                )}
-                {dirty && evaluation && (
-                  <p className="mt-1 text-xs font-medium text-audit-ink" data-testid="stale-note">
-                    {t("staleRun")}
-                  </p>
-                )}
-              </div>
+              <p className="text-xs tabular-nums text-muted-foreground">
+                {score?.value == null ? t("scoreNone") : `${score.inScope}/${score.total} ${t("inScope")}`}
+              </p>
             </div>
+            <div className="mt-2.5 flex h-2 overflow-hidden rounded-full bg-muted" aria-hidden>
+              {score &&
+                OUTCOMES.map((o) => {
+                  const n = resources.filter((r) => r.outcome === o).length;
+                  return n ? <span key={o} className={BAR[o]} style={{ width: `${(100 * n) / score.total}%` }} /> : null;
+                })}
+            </div>
+            <ul className="mt-2.5 flex flex-wrap gap-1.5">
+              {OUTCOMES.map((o) => {
+                const n = resources.filter((r) => r.outcome === o).length;
+                const active = outcomeFilter === o;
+                return (
+                  <li key={o} data-outcome={o}>
+                    <button
+                      type="button"
+                      onClick={() => setOutcomeFilter((cur) => (cur === o ? "all" : o))}
+                      className={cn(
+                        "inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-xs transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        active
+                          ? "bg-accent text-accent-foreground ring-1 ring-primary/35"
+                          : "hover:bg-muted/70",
+                        n === 0 && !active && "opacity-45",
+                      )}
+                    >
+                      <span className={cn("size-2 rounded-xs", OUTCOME_META[o].dot)} aria-hidden />
+                      <span className="font-mono font-medium tabular-nums">{n}</span>
+                      <span className={active ? "text-accent-foreground" : "text-muted-foreground"}>
+                        {t(OUTCOME_META[o].label)}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            {evaluation && !evaluation.complete && (
+              <p className="mt-2 text-xs font-medium text-audit-ink" data-testid="incomplete-note">
+                {t("incRun")}
+                {evaluation.unevaluatedRules > 0 ? ` (${evaluation.unevaluatedRules} ${t("incRules")})` : ""}
+              </p>
+            )}
+            {dirty && evaluation && (
+              <p className="mt-2 text-xs font-medium text-audit-ink" data-testid="stale-note">
+                {t("staleRun")}
+              </p>
+            )}
           </section>
 
-          <Panel title={t("cluster")} actions={<Button variant="outline" size="sm" onClick={() => setFitRequest((v) => v + 1)}><RotateCcw /> {lang === "vi" ? "Tổng quan" : "Fit view"}</Button>}>
-            <div className="flex flex-wrap items-center gap-2 border-b p-3 text-xs">
-              <input className="h-9 min-w-[180px] flex-1 rounded-md border bg-background px-3" value={query} onChange={(e) => { setQuery(e.target.value); setListLimit(100); }} placeholder={lang === "vi" ? "Tìm tên, namespace, node, image..." : "Search name, namespace, node, image..."} aria-label={lang === "vi" ? "Tìm tài nguyên" : "Search resources"} />
-              <select aria-label={lang === "vi" ? "Nhóm theo" : "Group by"} className="h-9 rounded-md border bg-background px-2" value={groupBy} onChange={(e) => { setGroupBy(e.target.value as "namespace" | "node"); setGroup(""); }}><option value="namespace">Namespace</option><option value="node">Node</option></select>
-              <select aria-label={lang === "vi" ? "Lọc nhóm" : "Filter group"} className="h-9 max-w-[160px] rounded-md border bg-background px-2" value={group} onChange={(e) => { setGroup(e.target.value); setListLimit(100); }}><option value="">{lang === "vi" ? "Tất cả nhóm" : "All groups"}</option>{groups.map((g) => <option key={g || "cluster"} value={g}>{groupLabel(g)}</option>)}</select>
-              <select aria-label={lang === "vi" ? "Lọc loại" : "Filter kind"} className="h-9 rounded-md border bg-background px-2" value={kindFilter} onChange={(e) => setKindFilter(e.target.value)}><option value="all">{lang === "vi" ? "Mọi loại" : "All kinds"}</option>{kinds.map((kind) => <option key={kind} value={kind}>{kind}</option>)}</select>
-              <select aria-label={lang === "vi" ? "Lọc trạng thái" : "Filter outcome"} className="h-9 rounded-md border bg-background px-2" value={outcomeFilter} onChange={(e) => setOutcomeFilter(e.target.value)}><option value="all">{lang === "vi" ? "Mọi trạng thái" : "All outcomes"}</option><option value="flagged">{lang === "vi" ? "Cần chú ý" : "Flagged"}</option>{OUTCOMES.map((o) => <option key={o} value={o}>{t(OUTCOME_META[o].label)}</option>)}</select>
-              <span className="text-muted-foreground">{filtered.length}/{resources.length}</span>
-              {(query || group || kindFilter !== "all" || outcomeFilter !== "all") && <button className="underline" onClick={() => { setQuery(""); setGroup(""); setKindFilter("all"); setOutcomeFilter("all"); }}>{lang === "vi" ? "Xóa lọc" : "Clear"}</button>}
+          <Panel
+            title={t("cluster")}
+            actions={
+              <Button variant="outline" size="sm" className="h-7 px-2.5 text-xs" onClick={() => setFitRequest((v) => v + 1)}>
+                <RotateCcw className="size-3.5" />
+                {lang === "vi" ? "Tổng quan" : "Fit view"}
+              </Button>
+            }
+          >
+            <div className="flex flex-wrap items-center gap-2 border-b bg-muted/25 px-3.5 py-2 text-xs">
+              <div className="relative min-w-[180px] flex-1">
+                <Search
+                  className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+                  aria-hidden
+                />
+                <input
+                  className="h-8 w-full rounded-md border bg-background pr-2.5 pl-8 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  value={query}
+                  onChange={(e) => { setQuery(e.target.value); setListLimit(100); }}
+                  placeholder={lang === "vi" ? "Tìm tên, namespace, node, image..." : "Search name, namespace, node, image..."}
+                  aria-label={lang === "vi" ? "Tìm tài nguyên" : "Search resources"}
+                />
+              </div>
+              <select aria-label={lang === "vi" ? "Nhóm theo" : "Group by"} className="h-8 rounded-md border bg-background px-2 text-xs" value={groupBy} onChange={(e) => { setGroupBy(e.target.value as "namespace" | "node"); setGroup(""); }}><option value="namespace">Namespace</option><option value="node">Node</option></select>
+              <select aria-label={lang === "vi" ? "Lọc nhóm" : "Filter group"} className="h-8 max-w-[160px] rounded-md border bg-background px-2 text-xs" value={group} onChange={(e) => { setGroup(e.target.value); setListLimit(100); }}><option value="">{lang === "vi" ? "Tất cả nhóm" : "All groups"}</option>{groups.map((g) => <option key={g || "cluster"} value={g}>{groupLabel(g)}</option>)}</select>
+              <select aria-label={lang === "vi" ? "Lọc loại" : "Filter kind"} className="h-8 rounded-md border bg-background px-2 text-xs" value={kindFilter} onChange={(e) => setKindFilter(e.target.value)}><option value="all">{lang === "vi" ? "Mọi loại" : "All kinds"}</option>{kinds.map((kind) => <option key={kind} value={kind}>{kind}</option>)}</select>
+              <select aria-label={lang === "vi" ? "Lọc trạng thái" : "Filter outcome"} className="h-8 rounded-md border bg-background px-2 text-xs" value={outcomeFilter} onChange={(e) => setOutcomeFilter(e.target.value)}><option value="all">{lang === "vi" ? "Mọi trạng thái" : "All outcomes"}</option><option value="flagged">{lang === "vi" ? "Cần chú ý" : "Flagged"}</option>{OUTCOMES.map((o) => <option key={o} value={o}>{t(OUTCOME_META[o].label)}</option>)}</select>
+              <span className="tabular-nums text-muted-foreground">{filtered.length}/{resources.length}</span>
+              {(query || group || kindFilter !== "all" || outcomeFilter !== "all") && (
+                <button
+                  type="button"
+                  className="cursor-pointer rounded px-1.5 py-1 text-xs font-medium text-primary hover:bg-accent"
+                  onClick={() => { setQuery(""); setGroup(""); setKindFilter("all"); setOutcomeFilter("all"); }}
+                >
+                  {lang === "vi" ? "Xóa lọc" : "Clear"}
+                </button>
+              )}
             </div>
-            {filtered.length === 0 && <p className="border-b px-3 py-2 text-xs text-muted-foreground">{lang === "vi" ? "Không có tài nguyên khớp bộ lọc." : "No resources match the current filters."}</p>}
-            {filtered.length > 200 && <p className="border-b px-3 py-2 text-xs text-muted-foreground">{lang === "vi" ? "Đang gom nhóm để giữ hiệu năng. Bấm nhóm để xem chi tiết." : "Grouped for performance. Select a group to see details."}</p>}
+            {filtered.length === 0 && <p className="border-b px-3.5 py-2 text-xs text-muted-foreground">{lang === "vi" ? "Không có tài nguyên khớp bộ lọc." : "No resources match the current filters."}</p>}
+            {filtered.length > 200 && <p className="border-b px-3.5 py-2 text-xs text-muted-foreground">{lang === "vi" ? "Đang gom nhóm để giữ hiệu năng. Bấm nhóm để xem chi tiết." : "Grouped for performance. Select a group to see details."}</p>}
             <div className="relative h-[320px] bg-scene sm:h-[440px]">
               <ClientOnly fallback={null}>
                 {hasWebgl ? (
@@ -837,132 +914,140 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
                 )}
               </ClientOnly>
             </div>
-            <p className="border-t px-3 py-2 text-xs text-muted-foreground">{lang === "vi" ? "Kéo để xoay · cuộn để zoom · kéo chuột phải để di chuyển · biểu tượng chỉ là suy đoán từ manifest" : "Drag to orbit · scroll to zoom · right-drag to pan · icons are inferred from manifest data"}</p>
-            <ul aria-label={t("legend")} className="flex flex-wrap gap-x-4 gap-y-1 border-t px-3 py-2">
-              {(
-                [
-                  { dot: "bg-mutate", key: "lg_mutate" },
-                  { dot: "bg-generate", key: "lg_generate" },
-                ] satisfies { dot: string; key: DictKey }[]
-              ).map((item) => (
-                <li key={item.key} className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <span className={cn("size-2.5 rounded-xs", item.dot)} aria-hidden />
-                  {t(item.key)}
-                </li>
-              ))}
-              <li className="text-xs text-muted-foreground">{t("simNote")}</li>
-            </ul>
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-t bg-muted/25 px-3.5 py-2 text-[11px] text-muted-foreground">
+              <ul aria-label={t("legend")} className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                {(
+                  [
+                    { dot: "bg-mutate", key: "lg_mutate" },
+                    { dot: "bg-generate", key: "lg_generate" },
+                  ] satisfies { dot: string; key: DictKey }[]
+                ).map((item) => (
+                  <li key={item.key} className="flex items-center gap-1.5">
+                    <span className={cn("size-2 rounded-xs", item.dot)} aria-hidden />
+                    {t(item.key)}
+                  </li>
+                ))}
+                <li>{t("simNote")}</li>
+              </ul>
+              <span>{lang === "vi" ? "Kéo xoay · Cuộn zoom · Chuột phải di chuyển" : "Drag to orbit · Scroll to zoom · Right-drag to pan"}</span>
+            </div>
           </Panel>
 
           <div className="grid gap-4 xl:grid-cols-2">
             <Panel title={t("details")}>
-              <div className="p-3" data-testid="details">
+              <div className="p-3.5" data-testid="details">
                 {!selected && <p className="text-sm text-muted-foreground">{t("pickHint")}</p>}
                 {selected && (
-                  <div className="space-y-2.5">
+                  <div className="space-y-3">
                     <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
                       <div className="min-w-0">
-                        <p className="truncate font-mono text-sm font-medium">
-                          {selected.namespace ? `${selected.namespace}/` : ""}
+                        <p className="truncate font-mono text-sm font-medium text-foreground">
+                          {selected.namespace ? <span className="text-muted-foreground">{selected.namespace}/</span> : null}
                           {selected.name}
                         </p>
-                        <p className="truncate font-mono text-xs text-muted-foreground">
+                        <p className="mt-0.5 truncate font-mono text-xs text-muted-foreground">
                           {selected.kind}
                           {selected.images.length ? ` · ${selected.images.join(", ")}` : ""}
                         </p>
                       </div>
-                      <span className={cn("shrink-0 rounded-sm px-1.5 py-0.5 text-[11px] font-medium", OUTCOME_META[selected.outcome].badge)}>
+                      <span className={cn("shrink-0 rounded-sm px-2 py-0.5 text-[11px] font-medium", OUTCOME_META[selected.outcome].badge)}>
                         {t(OUTCOME_META[selected.outcome].label)}
                       </span>
                     </div>
-                    <p className="text-sm">{t(OUTCOME_META[selected.outcome].exp)}</p>
+                    <p className="text-[13px] leading-relaxed text-foreground">{t(OUTCOME_META[selected.outcome].exp)}</p>
                     {selected.unevaluated > 0 && (
                       <p className="text-xs font-medium text-audit-ink">
                         {selected.unevaluated} {t("incRules")}
                       </p>
                     )}
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground"><WorkloadGlyph resource={selected} /><span>{workloadIcon(selected.labels ?? {}, selected.images).evidence}</span></div>
-                    {selected.kind === "Pod" && (
-                      <p className="text-xs text-muted-foreground">
-                        Node:{" "}
-                        {selected.nodeName
-                          ? selected.nodeMissing
-                            ? `${selected.nodeName} (${lang === "vi" ? "không có trong input" : "not in input"})`
-                            : selected.nodeName
-                          : lang === "vi"
-                            ? "Chưa có / không được cung cấp"
-                            : "Unscheduled / not provided"}
-                      </p>
-                    )}
-                    {selected.viaTemplate && (
-                      <p className="text-xs text-muted-foreground">
-                        {lang === "vi" ? "Mẫu pod của controller — không phải pod đang chạy" : "Controller pod template — not a scheduled pod"}
-                      </p>
-                    )}
-                    {!!selected.owners?.length && (
-                      <p className="text-xs text-muted-foreground">
-                        Owner:{" "}
-                        {selected.owners.map((o, i) => (
-                          <span key={i}>
-                            {i > 0 ? ", " : ""}
-                            <button
-                              type="button"
-                              className="underline underline-offset-2 hover:text-primary"
-                              onClick={() => jumpToResource({ kind: o.kind, name: o.name, namespace: selected.namespace })}
-                            >
-                              {o.kind}/{o.name}
-                            </button>
-                          </span>
-                        ))}
-                      </p>
-                    )}
-                    {selected.results.length === 0 && learn && (
-                      <p className="text-xs text-muted-foreground">{t("noResults")}</p>
-                    )}
-                    <ul className="space-y-2">
-                      {selected.results.map((r, i) => (
-                        <li key={i} className="rounded-md border p-2">
-                          <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2">
-                            <span className="font-mono text-[10px] text-muted-foreground" aria-hidden>{i + 1}</span>
-                            <button
-                              type="button"
-                              className="truncate text-left font-mono text-xs underline decoration-dotted underline-offset-2 hover:text-primary"
-                              onClick={() => jumpToRule(r.policy, r.rule)}
-                            >
-                              {r.policy}
-                              {r.rule !== r.policy ? ` / ${r.rule}` : ""}
-                            </button>
-                            <span className={cn("shrink-0 rounded-sm px-1.5 py-0.5 text-[11px] font-medium", STATUS_META[r.status].badge)}>
-                              {t(STATUS_META[r.status].label)}
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                      <span className="inline-flex items-center gap-1.5">
+                        <WorkloadGlyph resource={selected} />
+                        <span>{workloadIcon(selected.labels ?? {}, selected.images).evidence}</span>
+                      </span>
+                      {selected.kind === "Pod" && (
+                        <span>
+                          Node:{" "}
+                          {selected.nodeName
+                            ? selected.nodeMissing
+                              ? `${selected.nodeName} (${lang === "vi" ? "không có trong input" : "not in input"})`
+                              : selected.nodeName
+                            : lang === "vi"
+                              ? "Chưa có"
+                              : "Unscheduled"}
+                        </span>
+                      )}
+                      {selected.viaTemplate && (
+                        <span>
+                          {lang === "vi" ? "Từ template controller" : "Controller pod template"}
+                        </span>
+                      )}
+                      {!!selected.owners?.length && (
+                        <span>
+                          Owner:{" "}
+                          {selected.owners.map((o, i) => (
+                            <span key={i}>
+                              {i > 0 ? ", " : ""}
+                              <button
+                                type="button"
+                                className="cursor-pointer underline decoration-dotted underline-offset-2 hover:text-primary"
+                                onClick={() => jumpToResource({ kind: o.kind, name: o.name, namespace: selected.namespace })}
+                              >
+                                {o.kind}/{o.name}
+                              </button>
                             </span>
-                          </div>
-                          <p className={cn("mt-0.5 text-[11px] font-medium", TYPE_LABEL[r.type].text)}>
-                            {TYPE_LABEL[r.type].label}
-                            {r.type === "validate" || r.type === "verifyImages" ? ` · ${ACTION_LABEL[r.action]}` : ""}
-                          </p>
-                          <p className="mt-1 text-xs text-muted-foreground">{r.message[lang]}</p>
-                          {r.changes.map((c) => (
-                            <p key={c} className="mt-0.5 break-all font-mono text-xs text-mutate">
-                              + {c}
-                            </p>
                           ))}
-                        </li>
-                      ))}
-                    </ul>
+                        </span>
+                      )}
+                    </div>
+                    {selected.results.length === 0 && (
+                      <p className="border-t pt-2.5 text-xs text-muted-foreground">{t("noResults")}</p>
+                    )}
+                    {selected.results.length > 0 && (
+                      <ul className="divide-y divide-border/70 border-t">
+                        {selected.results.map((r, i) => (
+                          <li key={i} className="py-2.5 last:pb-0">
+                            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+                              <button
+                                type="button"
+                                className="cursor-pointer truncate text-left font-mono text-xs font-medium underline decoration-dotted underline-offset-2 hover:text-primary"
+                                onClick={() => jumpToRule(r.policy, r.rule)}
+                              >
+                                {r.policy}
+                                {r.rule !== r.policy ? ` / ${r.rule}` : ""}
+                              </button>
+                              <span className={cn("shrink-0 rounded-sm px-1.5 py-0.5 text-[11px] font-medium", STATUS_META[r.status].badge)}>
+                                {t(STATUS_META[r.status].label)}
+                              </span>
+                            </div>
+                            <p className={cn("mt-0.5 text-[11px] font-medium", TYPE_LABEL[r.type].text)}>
+                              {TYPE_LABEL[r.type].label}
+                              {r.type === "validate" || r.type === "verifyImages" ? ` · ${ACTION_LABEL[r.action]}` : ""}
+                            </p>
+                            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{r.message[lang]}</p>
+                            {r.changes.map((c) => (
+                              <p key={c} className="mt-1 break-all font-mono text-xs text-mutate">
+                                + {c}
+                              </p>
+                            ))}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                     {selected.afterYaml && (
-                      <div className="rounded-md border p-2" data-testid="mutation-diff">
-                        <p className="text-xs font-medium">{t("diffTitle")}</p>
+                      <div className="border-t pt-2.5" data-testid="mutation-diff">
+                        <p className="text-xs font-medium text-foreground">{t("diffTitle")}</p>
                         {selected.outcome === "blocked" && (
                           <p className="mt-0.5 text-[11px] font-medium text-audit-ink">{t("hypothetical")}</p>
                         )}
-                        <div className="mt-1 grid gap-2 sm:grid-cols-2">
+                        <div className="mt-1.5 grid gap-2 sm:grid-cols-2">
                           <div className="min-w-0">
                             <p className="text-[11px] text-muted-foreground">{t("beforeYaml")}</p>
-                            <pre className="max-h-40 overflow-auto rounded-sm bg-muted p-1.5 font-mono text-[11px]">{selected.beforeYaml}</pre>
+                            <pre className="mt-0.5 max-h-40 overflow-auto rounded-md bg-muted/70 p-2 font-mono text-[11px]">{selected.beforeYaml}</pre>
                           </div>
                           <div className="min-w-0">
                             <p className="text-[11px] text-muted-foreground">{t("afterYaml")}</p>
-                            <pre className="max-h-40 overflow-auto rounded-sm bg-muted p-1.5 font-mono text-[11px]">{selected.afterYaml}</pre>
+                            <pre className="mt-0.5 max-h-40 overflow-auto rounded-md bg-muted/70 p-2 font-mono text-[11px]">{selected.afterYaml}</pre>
                           </div>
                         </div>
                       </div>
@@ -973,7 +1058,7 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
             </Panel>
 
             <Panel title={`${t("allResources")} (${filtered.length}/${resources.length})`}>
-              <ul className="max-h-[420px] divide-y overflow-auto" data-testid="resource-list">
+              <ul className="max-h-[420px] divide-y divide-border/70 overflow-auto" data-testid="resource-list">
                 {sorted.slice(0, listLimit).map((r) => (
                   <li key={r.id}>
                     <button
@@ -981,20 +1066,25 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
                       aria-pressed={r.id === selectedId}
                       onClick={() => selectResource(r.id)}
                       className={cn(
-                        "grid w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 px-3 py-1.5 text-left transition-colors hover:bg-accent",
-                        r.id === selectedId && "bg-accent",
+                        "grid w-full cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2.5 px-3.5 py-2 text-left transition-colors duration-150 hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                        r.id === selectedId && "bg-accent/80",
                       )}
                     >
-                      <span className={cn("size-2.5 rounded-xs", OUTCOME_META[r.outcome].dot)} aria-hidden />
+                      <span className={cn("size-2 rounded-xs", OUTCOME_META[r.outcome].dot)} aria-hidden />
                       <span className="min-w-0">
-                        <span className="flex items-center gap-1.5 truncate font-mono text-xs">
+                        <span className="flex items-center gap-1.5 truncate font-mono text-xs text-foreground">
                           <WorkloadGlyph resource={r} />
-                          {r.namespace ? `${r.namespace}/` : ""}
-                          {r.name}
+                          <span className="truncate">
+                            {r.namespace ? <span className="text-muted-foreground">{r.namespace}/</span> : null}
+                            <span className="font-medium">{r.name}</span>
+                          </span>
                         </span>
-                        <span className="block text-[11px] text-muted-foreground">{r.kind}{r.kind === "Pod" ? ` · ${r.nodeName || (lang === "vi" ? "Chưa có node" : "No node")}` : ""} · {workloadIcon(r.labels ?? {}, r.images).evidence}</span>
+                        <span className="block truncate text-[11px] text-muted-foreground">
+                          {r.kind}
+                          {r.kind === "Pod" && r.nodeName ? ` · ${r.nodeName}` : ""}
+                        </span>
                       </span>
-                      <span className={cn("shrink-0 text-[11px] font-medium", OUTCOME_META[r.outcome].text)}>
+                      <span className={cn("shrink-0 text-[11px] font-medium tabular-nums", OUTCOME_META[r.outcome].text)}>
                         {t(OUTCOME_META[r.outcome].label)}
                         {r.unevaluated > 0 && <span className="ml-1 font-semibold text-audit-ink">+{r.unevaluated}</span>}
                       </span>
@@ -1002,72 +1092,68 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
                   </li>
                 ))}
               </ul>
-              {sorted.length > listLimit && <button className="w-full border-t p-2 text-xs underline" onClick={() => setListLimit((v) => v + 100)}>{lang === "vi" ? "Xem thêm" : "Show more"} ({listLimit}/{sorted.length})</button>}
+              {sorted.length > listLimit && <button type="button" className="w-full border-t p-2 text-xs text-muted-foreground underline hover:text-foreground" onClick={() => setListLimit((v) => v + 100)}>{lang === "vi" ? "Xem thêm" : "Show more"} ({listLimit}/{sorted.length})</button>}
             </Panel>
           </div>
 
           {evaluation && (
-            <section className="rounded-lg border bg-card p-3 text-xs">
-              <p className="font-display text-sm font-semibold">{t("policies")}</p>
-              <ul className="mt-1.5 space-y-1">
+            <Panel title={t("policies")}>
+              <ul className="divide-y divide-border/70 px-3.5 text-xs">
                 {(allPolicies.length ? allPolicies : evaluation.policies).map((p) => {
                   const key = `${p.kind}/${p.name}`;
                   const off = disabledPolicies.has(key);
                   const srcPath = sourceByPolicy.get(key);
                   return (
-                    <li key={key} className="font-mono">
-                      <label className="inline-flex items-center gap-1.5">
+                    <li key={key} className="flex flex-wrap items-center gap-x-2 gap-y-1 py-2 font-mono">
+                      <label className="inline-flex cursor-pointer items-center gap-2">
                         <input
                           type="checkbox"
                           checked={!off}
                           onChange={() => togglePolicy(key)}
+                          className="size-3.5 cursor-pointer accent-primary"
                           aria-label={`${key} ${lang === "vi" ? "bật/tắt trong mô phỏng" : "toggle in simulation"}`}
                         />
-                        <span className={off ? "text-muted-foreground line-through" : ""}>{key}</span>
+                        <span className={cn("font-medium", off && "text-muted-foreground line-through")}>{key}</span>
                       </label>
                       <span className="font-sans text-muted-foreground">
-                        {" "}
                         · {p.rules} {t("rulesWord")} · {p.types.map((x) => TYPE_LABEL[x].label).join(", ")}
                         {p.actions.length ? ` · ${p.actions.map((a) => ACTION_LABEL[a]).join(", ")}` : ""}
                       </span>
                       {policyFilesCount > 1 && srcPath && (
-                        <>
-                          {" · "}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setTab("policy");
-                              setActivePaths((prev) => ({ ...prev, policy: srcPath }));
-                              setEditorOpen(true);
-                            }}
-                            className="font-mono text-[11px] text-muted-foreground underline decoration-dotted underline-offset-2 hover:text-primary"
-                          >
-                            {srcPath}
-                          </button>
-                        </>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTab("policy");
+                            setActivePaths((prev) => ({ ...prev, policy: srcPath }));
+                            setEditorOpen(true);
+                          }}
+                          className="ml-auto cursor-pointer rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                        >
+                          {srcPath}
+                        </button>
                       )}
                     </li>
                   );
                 })}
               </ul>
               {evaluation.warnings.length > 0 && (
-                <>
-                  <p className="mt-2 font-medium text-audit-ink">{t("warnings")}</p>
-                  <ul className="mt-0.5 list-disc space-y-0.5 pl-4">
+                <div className="border-t bg-muted/25 px-3.5 py-2.5 text-xs">
+                  <p className="font-medium text-audit-ink">{t("warnings")}</p>
+                  <ul className="mt-1 list-disc space-y-0.5 pl-4 text-muted-foreground">
                     {evaluation.warnings.map((w) => (
                       <li key={w.en}>{w[lang]}</li>
                     ))}
                   </ul>
-                </>
+                </div>
               )}
-            </section>
+            </Panel>
           )}
         </div>
       </main>
-      <footer className="border-t bg-card">
-        <div className="mx-auto max-w-[1700px] px-4 py-3">
+      <footer className="border-t bg-card/60">
+        <div className="mx-auto max-w-[1900px] px-4 py-2.5">
           <a
-            className="text-xs text-muted-foreground underline"
+            className="text-xs text-muted-foreground underline decoration-dotted underline-offset-2 hover:text-foreground"
             href="https://github.com/newnol/policy-builder/blob/main/docs/local-data.md"
             target="_blank"
             rel="noreferrer"

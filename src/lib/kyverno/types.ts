@@ -1,5 +1,4 @@
 export type Lang = "vi" | "en";
-export type Mode = "learn" | "expert";
 export type L = Record<Lang, string>;
 export type RuleType = "validate" | "mutate" | "generate" | "verifyImages";
 /** What happens to a violating request: rejected, admitted and reported, or admitted with a warning. */

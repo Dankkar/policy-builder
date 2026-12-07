@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 // Exercise the built site, not the development server. The caller serves dist/client.
 const origin = "http://127.0.0.1:4173";
-const chrome = spawn("google-chrome", ["--headless", "--no-sandbox", "--disable-dev-shm-usage", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--remote-debugging-port=9223", "--user-data-dir=/tmp/policy-builder-chrome", `${origin}/?lang=en&mode=expert`], { stdio: "ignore" });
+const chrome = spawn("google-chrome", ["--headless", "--no-sandbox", "--disable-dev-shm-usage", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--remote-debugging-port=9223", "--user-data-dir=/tmp/policy-builder-chrome", `${origin}/?lang=en`], { stdio: "ignore" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 try {
   let pages;
@@ -71,7 +71,7 @@ try {
     }
     assert.ok(fitted, "Initial 3D cluster scene did not auto-fit to overview");
   }
-  assert.ok(await evaluate(`!!document.querySelector('[aria-label="Search resources"]')`), "English expert view did not render");
+  assert.ok(await evaluate(`!!document.querySelector('[aria-label="Search resources"]')`), "English view did not render");
   await evaluate('document.querySelector(".cm-content").focus()');
   await call("Input.insertText", { text: `# ${MARKER}\n# static-smoke-test\n` });
   await sleep(200);

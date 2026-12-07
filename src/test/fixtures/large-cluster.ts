@@ -11,6 +11,7 @@ export function makeCluster(count: number): ResourceResult[] {
       nodeName: i % 7 === 0 ? "" : `node-${i % 24}`,
       labels: {}, images: [i % 4 === 0 ? "redis:7" : "example/app:1"],
       outcome, knownOutcome: outcome, unevaluated: outcome === "unknown" ? 1 : 0,
+      viaTemplate: false, nodeMissing: false,
       mutated: false, generated: [], results: [],
     };
   });

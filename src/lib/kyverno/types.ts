@@ -39,6 +39,10 @@ export interface ResourceResult {
   results: RuleResult[];
   images: string[];
   nodeName?: string;
+  /** True when a controller's pod template was evaluated in place of a live Pod. */
+  viaTemplate: boolean;
+  /** True for a Pod whose spec.nodeName does not match any Node in the input. */
+  nodeMissing: boolean;
   labels?: Record<string, string>;
   owners?: { kind: string; name: string }[];
 }

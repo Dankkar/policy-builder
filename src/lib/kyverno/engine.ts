@@ -552,6 +552,7 @@ export function runEngine(input: EngineInput): EngineOutput {
     if (kindOf(o) === "Namespace") env.nsLabels[nameOf(o)] = { ...labelsOf(o), "kubernetes.io/metadata.name": nameOf(o) };
   }
 
+  const nodeNames = new Set(objects.filter((o) => kindOf(o) === "Node").map(nameOf));
   const out: ResourceResult[] = objects.map((original) => {
     const kind = kindOf(original);
     const ns = CLUSTER_SCOPED.has(kind) ? "" : str(dig(original, "metadata", "namespace"), "default");
@@ -614,6 +615,8 @@ export function runEngine(input: EngineInput): EngineOutput {
       results,
       images: imagesOf(original),
       nodeName: kind === "Pod" ? str(dig(original, "spec", "nodeName")) : "",
+      viaTemplate: kind !== "Pod" && podView(original) !== null,
+      nodeMissing: kind === "Pod" && str(dig(original, "spec", "nodeName")) !== "" && !nodeNames.has(str(dig(original, "spec", "nodeName"))),
       labels: labelsOf(original),
       owners: list(dig(original, "metadata", "ownerReferences")).filter(isObj).map((owner) => ({ kind: str(owner["kind"]), name: str(owner["name"]) })),
     };

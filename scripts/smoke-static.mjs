@@ -18,11 +18,15 @@ try {
   let id = 0;
   const pending = new Map();
   const external = [];
+  const requests = [];
+  const MARKER = "smoke-exfil-marker-3f9a1c";
   ws.addEventListener("message", (event) => {
     const message = JSON.parse(event.data);
     if (message.method === "Network.requestWillBeSent") {
       const url = message.params.request.url;
-      if (/^https?:/.test(url) && !url.startsWith(`${origin}/`)) external.push(url);
+      if (!/^https?:/.test(url)) return;
+      requests.push({ url, postData: message.params.request.postData ?? "" });
+      if (!url.startsWith(`${origin}/`)) external.push(url);
     }
     if (!message.id) return;
     const task = pending.get(message.id); pending.delete(message.id);
@@ -47,13 +51,20 @@ try {
   assert.ok(ready, "Simulator and editor did not render");
   assert.ok(await evaluate(`!!document.querySelector('[aria-label="Search resources"]')`), "English expert view did not render");
   await evaluate('document.querySelector(".cm-content").focus()');
-  await call("Input.insertText", { text: "# static-smoke-test\n" });
+  await call("Input.insertText", { text: `# ${MARKER}\n# static-smoke-test\n` });
   await sleep(200);
   assert.ok(await evaluate('document.querySelector(".cm-content").innerText.includes("static-smoke-test")'), "Editor did not accept input");
   await evaluate('document.querySelector("[aria-label=\\"Collapse editor\\"]").click()');
   assert.ok(await evaluate('!!document.querySelector("[aria-label=\\"Open editor\\"]")'), "Editor did not collapse");
   await evaluate('document.querySelector("[aria-label=\\"Open editor\\"]").click()');
   assert.ok(await evaluate('document.querySelector(".cm-content").innerText.includes("static-smoke-test")'), "Draft was lost when editor reopened");
+  // Run the simulation with the marker in the draft, then exercise the 3D view.
+  await evaluate(`Array.from(document.querySelectorAll('button')).find((b) => b.textContent.trim() === 'Save & run').click()`);
+  await sleep(500);
+  assert.ok(await evaluate(`document.querySelector('[data-testid="save-state"]').textContent.trim() === 'Applied'`), "Save & run did not apply the draft");
+  assert.ok(await evaluate('!!document.querySelector("[data-testid=score-value]")'), "Simulation did not render after Save & run");
+  await evaluate(`document.querySelector('canvas')?.dispatchEvent(new MouseEvent('click', { bubbles: true }))`);
+  await sleep(300);
   // Search and filters must update both the list and the visible match count.
   await evaluate(`(() => { const input = document.querySelector('[aria-label="Search resources"]'); const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set; setter.call(input, "net-debug"); input.dispatchEvent(new Event("input", { bubbles: true })); })()`);
   await sleep(300);
@@ -75,7 +86,9 @@ try {
   assert.ok(await evaluate(`!!document.querySelector('[aria-label="Tìm tài nguyên"]')`), "Language switch did not update search label");
   await sleep(500);
   assert.deepEqual(external, [], `Unexpected external requests: ${external.join(", ")}`);
-  console.log("Static app rendered, accepted YAML input, preserved the draft, and made no external page requests during this smoke test.");
+  const leaks = requests.filter((r) => r.url.includes(MARKER) || r.postData.includes(MARKER));
+  assert.deepEqual(leaks, [], `Workspace marker was transmitted in requests: ${leaks.map((r) => r.url).join(", ")}`);
+  console.log("Static app rendered, accepted YAML input, ran the simulation, preserved the draft, and no request to any origin carried workspace data during this smoke test.");
   ws.close();
 } finally {
   chrome.kill("SIGTERM");

@@ -1,0 +1,128 @@
+import { describe, expect, it } from "vitest";
+import { computeScore, runEngine } from "@/lib/kyverno/engine";
+import { matchPattern } from "@/lib/kyverno/pattern";
+import { SAMPLE_CONTEXT, SAMPLE_RESOURCES, TEMPLATES } from "@/lib/kyverno/samples";
+import type { Evaluation } from "@/lib/kyverno/types";
+
+const template = (id: string) => TEMPLATES.find((t) => t.id === id)?.yaml ?? "";
+const run = (policy: string): Evaluation => {
+  const out = runEngine({ policy, resources: SAMPLE_RESOURCES, context: SAMPLE_CONTEXT });
+  if (!out.ok) throw new Error(out.errors.map((e) => e.message.en).join("; "));
+  return out.evaluation;
+};
+const outcome = (e: Evaluation, id: string) => e.resources.find((r) => r.id === id)?.outcome;
+
+// The policy the project owner pasted: PSS capabilities, Deny, only inside kyverno-demo.
+const PASTED = `# Homelab PSS Enforce (kyverno-demo ONLY)
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: vinsoc-pss-demo-capabilities
+spec:
+  validationActions: [Deny]
+  failurePolicy: Fail
+  evaluation:
+    admission:
+      enabled: true
+    background:
+      enabled: true
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: kyverno-demo
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+  variables:
+    - name: allContainers
+      expression: "object.spec.containers + (has(object.spec.initContainers) ? object.spec.initContainers : []) + (has(object.spec.ephemeralContainers) ? object.spec.ephemeralContainers : [])"
+  validations:
+    - message: "Only capabilities from the PSS safe set may be added via capabilities.add."
+      expression: "variables.allContainers.all(c, !has(c.securityContext) || !has(c.securityContext.capabilities) || !has(c.securityContext.capabilities.add) || c.securityContext.capabilities.add.all(cap, cap in ['AUDIT_WRITE','CHOWN','DAC_OVERRIDE','FOWNER','FSETID','KILL','MKNOD','NET_BIND_SERVICE','SETFCAP','SETGID','SETPCAP','SETUID','SYS_CHROOT']))"
+`;
+
+describe("Kyverno engine", () => {
+  it("a pasted CEL ValidatingPolicy with Deny blocks only violating Pods in its namespace", () => {
+    const e = run(PASTED);
+    expect(outcome(e, "Pod/kyverno-demo/net-debug")).toBe("blocked");
+    expect(outcome(e, "Pod/kyverno-demo/legacy-agent")).toBe("blocked");
+    expect(outcome(e, "Pod/kyverno-demo/web")).toBe("passed");
+    expect(outcome(e, "Pod/kyverno-demo/batch")).toBe("passed");
+    // SYS_RESOURCE is outside the safe set, but the Pod lives in another namespace.
+    expect(outcome(e, "Pod/shop/search")).toBe("unmatched");
+    expect(e.resources.find((r) => r.id === "Pod/kyverno-demo/net-debug")?.results[0]?.message.en).toContain(
+      "PSS safe set",
+    );
+  });
+
+  it("validationActions [Audit] admits the Pod and reports it instead", () => {
+    const e = run(PASTED.replace("[Deny]", "[Audit]"));
+    expect(outcome(e, "Pod/kyverno-demo/net-debug")).toBe("audited");
+    expect(e.score.blocked).toBe(0);
+  });
+
+  it("Enforce blocks and Audit reports for ClusterPolicy patterns", () => {
+    const enforce = run(template("disallow-latest"));
+    expect(outcome(enforce, "Pod/shop/catalog")).toBe("blocked");
+    expect(outcome(enforce, "Pod/payments/tmp-shell")).toBe("blocked");
+    expect(outcome(enforce, "Pod/shop/cart")).toBe("passed");
+    const audit = run(template("require-label"));
+    expect(outcome(audit, "Pod/payments/fraud-scan")).toBe("audited");
+  });
+
+  it("applies Pod rules to a Deployment's pod template", () => {
+    expect(outcome(run(template("disallow-latest")), "Deployment/shop/checkout")).toBe("passed");
+  });
+
+  it("mutate runs before validate and generate fires per Namespace", () => {
+    const base = run(template("pod-baseline"));
+    const shell = base.resources.find((r) => r.id === "Pod/payments/tmp-shell");
+    expect(shell?.mutated).toBe(true);
+    expect(shell?.outcome).toBe("blocked");
+    const gen = run(template("generate-defaults"));
+    expect(gen.resources.find((r) => r.id === "Namespace//shop")?.generated.map((g) => g.kind)).toEqual([
+      "NetworkPolicy",
+      "ResourceQuota",
+    ]);
+    expect(gen.resources.find((r) => r.id === "Namespace//kyverno-demo")?.generated.map((g) => g.kind)).toEqual([
+      "NetworkPolicy",
+    ]);
+  });
+
+  it("verifyImages blocks images that are not listed as signed", () => {
+    const e = run(template("verify-images"));
+    expect(outcome(e, "Pod/payments/fraud-scan")).toBe("blocked");
+    expect(outcome(e, "Pod/payments/ledger")).toBe("passed");
+  });
+
+  it("score is the share of in-scope resources with no violation", () => {
+    expect(
+      computeScore([
+        { outcome: "passed" },
+        { outcome: "passed" },
+        { outcome: "passed" },
+        { outcome: "blocked" },
+        { outcome: "unmatched" },
+      ]).value,
+    ).toBe(75);
+    expect(computeScore([{ outcome: "unmatched" }]).value).toBeNull();
+    expect(run(PASTED).score.value).toBe(50);
+  });
+
+  it("reports YAML errors instead of results", () => {
+    const out = runEngine({ policy: "kind: [oops", resources: SAMPLE_RESOURCES, context: SAMPLE_CONTEXT });
+    expect(out.ok).toBe(false);
+  });
+
+  it("understands Kyverno pattern anchors and operators", () => {
+    const pod = { spec: { containers: [{ image: "nginx:1.2", securityContext: { privileged: true } }] } };
+    expect(matchPattern(pod, { spec: { containers: [{ image: "*:* & !*:latest" }] } }).ok).toBe(true);
+    expect(
+      matchPattern(pod, { spec: { containers: [{ "=(securityContext)": { "=(privileged)": "false" } }] } }).ok,
+    ).toBe(false);
+    expect(matchPattern(pod, { spec: { "=(hostNetwork)": "false" } }).ok).toBe(true);
+    expect(matchPattern(pod, { spec: { "X(hostPID)": "null" } }).ok).toBe(true);
+  });
+});

@@ -1,0 +1,75 @@
+import type { L, Lang } from "./kyverno/types";
+
+const l = (vi: string, en: string): L => ({ vi, en });
+
+export const DICT = {
+  tagline: l("Viết Kyverno policy, lưu, và xem nó chặn gì, báo gì trong cluster", "Write a Kyverno policy, save, and see what it blocks and reports in the cluster"),
+  modeLearn: l("Học", "Learn"),
+  modeExpert: l("Chuyên gia", "Expert"),
+  modeAria: l("Chế độ", "Mode"),
+  langAria: l("Ngôn ngữ", "Language"),
+  howTitle: l("Cách dùng", "How it works"),
+  how1: l("Dán hoặc viết policy vào ô bên trái, hoặc chọn một ví dụ.", "Paste or write a policy on the left, or pick an example."),
+  how2: l("Bấm Lưu & chạy (Ctrl/⌘ + S).", "Press Save & run (Ctrl/⌘ + S)."),
+  how3: l("Xem cluster bên phải: khối nào bị chặn, bị ghi nhận, và vì sao.", "Look at the cluster on the right: what is blocked, what is reported, and why."),
+  editorAria: l("Tệp đang soạn", "File being edited"),
+  tab_policy: l("Policy", "Policy"),
+  tab_resources: l("Tài nguyên", "Resources"),
+  tab_context: l("Context", "Context"),
+  hint_policy: l("Policy Kyverno cần thử. Có thể dán nhiều policy, ngăn bằng ---.", "The Kyverno policies to try. Paste several, separated by ---."),
+  hint_resources: l("Các tài nguyên đang có trong cluster giả lập. Sửa hoặc dán manifest của bạn.", "The resources in the simulated cluster. Edit them or paste your own manifests."),
+  hint_context: l("Thông tin bên ngoài mà policy cần, ví dụ image nào đã được ký.", "Outside facts a policy needs, such as which images are signed."),
+  examples: l("Ví dụ", "Examples"),
+  save: l("Lưu & chạy", "Save & run"),
+  unsaved: l("Có thay đổi chưa lưu", "Unsaved changes"),
+  applied: l("Đã áp dụng", "Applied"),
+  errTitle: l("Chưa chạy được. Bên phải vẫn là kết quả của lần lưu trước.", "Could not run. The right side still shows the last saved result."),
+  line: l("dòng", "line"),
+  score: l("Điểm tuân thủ", "Compliance score"),
+  scoreHint: l("Phần trăm tài nguyên trong phạm vi policy không vi phạm rule nào.", "Share of resources in the policy's scope that violate no rule."),
+  scoreNone: l("Không tài nguyên nào nằm trong phạm vi policy.", "No resource is in the policy's scope."),
+  inScope: l("trong phạm vi", "in scope"),
+  ofTotal: l("tài nguyên", "resources"),
+  out_blocked: l("Bị chặn", "Blocked"),
+  out_audited: l("Bị ghi nhận", "Reported"),
+  out_warned: l("Cảnh báo", "Warned"),
+  out_passed: l("Đạt", "Compliant"),
+  out_unknown: l("Chưa đánh giá được", "Not evaluated"),
+  out_unmatched: l("Ngoài phạm vi", "Out of scope"),
+  exp_blocked: l("Nếu được tạo lúc này, API server sẽ từ chối. Tài nguyên không vào được cluster.", "If created now, the API server rejects it. The resource never enters the cluster."),
+  exp_audited: l("Vẫn được tạo và chạy. Vi phạm được ghi vào PolicyReport để xử lý sau.", "Still created and running. The violation is written to a PolicyReport for follow-up."),
+  exp_warned: l("Vẫn được tạo. Người gửi request nhận một cảnh báo.", "Still created. The sender of the request gets a warning."),
+  exp_passed: l("Thoả mọi rule áp dụng cho nó.", "Satisfies every rule that applies to it."),
+  exp_unknown: l("Rule dùng tính năng chưa mô phỏng được nên chưa có kết luận.", "The rule uses a feature that is not simulated yet, so there is no verdict."),
+  exp_unmatched: l("Không rule nào chọn tài nguyên này.", "No rule selects this resource."),
+  cluster: l("Cluster", "Cluster"),
+  clusterScoped: l("cấp cluster", "cluster-scoped"),
+  simNote: l("Mỗi tài nguyên được thử như thể vừa được tạo (CREATE).", "Each resource is tested as if it were being created (CREATE)."),
+  dragHint: l("Kéo để xoay, bấm vào khối để xem lý do", "Drag to rotate, click a block to see why"),
+  loadingScene: l("Đang dựng cảnh 3D…", "Building the 3D scene…"),
+  loadingEditor: l("Đang mở trình soạn…", "Opening the editor…"),
+  legend: l("Chú giải", "Legend"),
+  lg_mutate: l("Được Kyverno sửa", "Edited by Kyverno"),
+  lg_generate: l("Tài nguyên tạo thêm", "Generated resources"),
+  details: l("Chi tiết", "Details"),
+  pickHint: l("Bấm vào một khối trong cluster hoặc một dòng trong danh sách.", "Click a block in the cluster or a row in the list."),
+  allResources: l("Tất cả tài nguyên", "All resources"),
+  noResults: l("Không rule nào áp dụng cho tài nguyên này.", "No rule applies to this resource."),
+  generatedLabel: l("Tạo thêm", "Generates"),
+  st_pass: l("Đạt", "Pass"),
+  st_fail: l("Vi phạm", "Violation"),
+  st_mutated: l("Đã sửa", "Mutated"),
+  st_generated: l("Đã tạo", "Generated"),
+  st_error: l("Chưa mô phỏng", "Not simulated"),
+  policies: l("Policy đang áp dụng", "Policies in effect"),
+  rulesWord: l("rule", "rules"),
+  warnings: l("Lưu ý", "Notes"),
+} as const;
+
+export type DictKey = keyof typeof DICT;
+export type T = (key: DictKey) => string;
+
+export const makeT =
+  (lang: Lang): T =>
+  (key) =>
+    DICT[key][lang];

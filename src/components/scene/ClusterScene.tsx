@@ -1,0 +1,384 @@
+import { Edges, Grid, Html, OrbitControls, OrthographicCamera } from "@react-three/drei";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import * as THREE from "three";
+import { layoutCluster, PLATFORM_H, type ClusterLayout, type Slot } from "@/lib/kyverno/layout";
+import type { Outcome, ResourceResult } from "@/lib/kyverno/types";
+
+// WebGL materials cannot read CSS tokens; these mirror the status colors in src/styles.css.
+const C = {
+  ink: "#2c3a57",
+  line: "#cfc8b9",
+  section: "#b8b09f",
+  slab: "#ebe6dc",
+  pending: "#9fb1cf",
+  idle: "#d3cdc0",
+  unknown: "#8a8f9c",
+  allow: "#2f9462",
+  audit: "#e3a322",
+  warn: "#ead36a",
+  block: "#d2433b",
+  mutate: "#3a7fd0",
+  generate: "#8457cf",
+};
+
+interface Look {
+  color: THREE.Color;
+  lift: number;
+  opacity: number;
+}
+const look = (hex: string, lift = 0, opacity = 1): Look => ({ color: new THREE.Color(hex), lift, opacity });
+const LOOK: Record<Outcome, Look> = {
+  passed: look(C.allow),
+  audited: look(C.audit),
+  warned: look(C.warn),
+  unknown: look(C.unknown),
+  unmatched: look(C.idle),
+  // Rejected resources hover above a red plate: they never land in the namespace.
+  blocked: look(C.block, 1.25, 0.82),
+};
+const PENDING = look(C.pending);
+
+export interface ClusterSceneProps {
+  resources: ResourceResult[];
+  revision: number;
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+  labels: { outcome: Record<Outcome, string>; clusterScoped: string };
+}
+
+type Vec3 = [number, number, number];
+
+// A fixed DOM home for the tags: without it drei's Html re-creates every tag's React root on startup.
+const TagPortal = createContext<RefObject<HTMLElement> | null>(null);
+
+function Tag({
+  position,
+  children,
+  strong,
+  hidden,
+}: {
+  position: Vec3;
+  children: ReactNode;
+  strong?: boolean;
+  hidden?: boolean;
+}) {
+  const portal = useContext(TagPortal);
+  // Tags stay mounted and fade instead: unmounting drei's Html mid-frame logs React root errors.
+  return (
+    <Html
+      center
+      position={position}
+      zIndexRange={[5, 0]}
+      style={{ pointerEvents: "none", opacity: hidden ? 0 : 1 }}
+      {...(portal ? { portal } : {})}
+    >
+      <div
+        className={
+          strong
+            ? "select-none whitespace-nowrap rounded-sm bg-foreground px-1.5 py-0.5 font-mono text-[10px] font-medium text-background"
+            : "select-none whitespace-nowrap rounded-sm border bg-card/90 px-1.5 py-0.5 font-mono text-[10px] text-foreground"
+        }
+      >
+        {children}
+      </div>
+    </Html>
+  );
+}
+
+const grow = (o: THREE.Object3D | null, target: number, k: number) => {
+  if (!o) return;
+  const next = o.scale.x + (target - o.scale.x) * k;
+  o.scale.setScalar(Math.max(next, 0.001));
+  o.visible = next > 0.02;
+};
+
+function Item({
+  slot,
+  res,
+  revision,
+  selected,
+  hovered,
+  reduced,
+  onSelect,
+  onHover,
+}: {
+  slot: Slot;
+  res: ResourceResult;
+  revision: number;
+  selected: boolean;
+  hovered: boolean;
+  reduced: boolean;
+  onSelect: (id: string) => void;
+  onHover: (id: string | null) => void;
+}) {
+  const body = useRef<THREE.Group>(null);
+  const mat = useRef<THREE.MeshStandardMaterial>(null);
+  const plate = useRef<THREE.Mesh>(null);
+  const flag = useRef<THREE.Group>(null);
+  const chip = useRef<THREE.Mesh>(null);
+  const wait = useRef(0);
+
+  // After each save the scan sweeps left to right; a block settles when the scan reaches it.
+  useEffect(() => {
+    wait.current = reduced ? 0 : 0.25 + slot.frac * 1.1;
+  }, [revision, slot.frac, reduced]);
+
+  useFrame((_, delta) => {
+    const dt = Math.min(delta, 0.2);
+    wait.current = Math.max(0, wait.current - dt);
+    const settled = wait.current === 0;
+    const target = settled ? LOOK[res.outcome] : PENDING;
+    const k = reduced ? 1 : 1 - Math.exp(-7 * dt);
+    if (body.current) body.current.position.y += (target.lift - body.current.position.y) * k;
+    if (mat.current) {
+      mat.current.color.lerp(target.color, k);
+      mat.current.opacity += (target.opacity - mat.current.opacity) * k;
+    }
+    grow(plate.current, settled && res.outcome === "blocked" ? 1 : 0, k);
+    grow(flag.current, settled && res.outcome === "audited" ? 1 : 0, k);
+    grow(chip.current, settled && res.mutated ? 1 : 0, k);
+  });
+
+  const shape = res.kind === "Pod" ? "pod" : res.kind === "Namespace" ? "namespace" : "other";
+  const h = shape === "pod" ? 0.8 : shape === "namespace" ? 0.24 : 0.55;
+  return (
+    <group position={[slot.x, PLATFORM_H, slot.z]}>
+      <mesh position={[0, 0.015, 0]} visible={selected || hovered}>
+        <boxGeometry args={[1.25, 0.03, 1.25]} />
+        <meshStandardMaterial color={C.ink} transparent opacity={selected ? 0.6 : 0.25} />
+      </mesh>
+      <mesh ref={plate} position={[0, 0.95, 0]} scale={0.001} visible={false}>
+        <boxGeometry args={[1.15, 0.07, 1.15]} />
+        <meshStandardMaterial color={C.block} roughness={0.9} />
+        <Edges color={C.ink} />
+      </mesh>
+      <group ref={body}>
+        <mesh
+          position={[0, h / 2, 0]}
+          onClick={(e) => {
+            e.stopPropagation();
+            onSelect(res.id);
+          }}
+          onPointerOver={(e) => {
+            e.stopPropagation();
+            onHover(res.id);
+          }}
+          onPointerOut={() => onHover(null)}
+        >
+          {shape === "pod" ? (
+            <boxGeometry args={[0.8, h, 0.8]} />
+          ) : shape === "namespace" ? (
+            <cylinderGeometry args={[0.5, 0.5, h, 6]} />
+          ) : (
+            <boxGeometry args={[1.1, h, 0.8]} />
+          )}
+          <meshStandardMaterial ref={mat} color={C.pending} roughness={0.85} transparent />
+          <Edges color={C.ink} />
+        </mesh>
+        <mesh ref={chip} position={[0.2, h + 0.14, 0.2]} scale={0.001} visible={false}>
+          <boxGeometry args={[0.28, 0.28, 0.28]} />
+          <meshStandardMaterial color={C.mutate} roughness={0.8} />
+          <Edges color={C.ink} />
+        </mesh>
+        <group ref={flag} position={[-0.25, h, -0.25]} scale={0.001} visible={false}>
+          <mesh position={[0, 0.35, 0]}>
+            <boxGeometry args={[0.05, 0.7, 0.05]} />
+            <meshStandardMaterial color={C.ink} />
+          </mesh>
+          <mesh position={[0.2, 0.55, 0]}>
+            <boxGeometry args={[0.36, 0.26, 0.04]} />
+            <meshStandardMaterial color={C.audit} />
+            <Edges color={C.ink} />
+          </mesh>
+        </group>
+      </group>
+    </group>
+  );
+}
+
+function Rig({ layout }: { layout: ClusterLayout }) {
+  const { camera, size } = useThree();
+  const controls = useRef<React.ComponentRef<typeof OrbitControls>>(null);
+  const cx = (layout.minX + layout.maxX) / 2;
+  const cz = (layout.minZ + layout.maxZ) / 2;
+  const spanX = layout.maxX - layout.minX;
+  const spanZ = layout.maxZ - layout.minZ;
+  useEffect(() => {
+    camera.position.set(cx + 2.5, 10, cz + 12);
+    controls.current?.target.set(cx, 0.6, cz);
+    controls.current?.update();
+    if (camera instanceof THREE.OrthographicCamera) {
+      camera.zoom = Math.min(
+        size.width / (spanX + 0.25 * spanZ + 2),
+        size.height / (0.13 * spanX + 0.62 * spanZ + 4.5),
+      );
+      camera.updateProjectionMatrix();
+    }
+  }, [camera, size, cx, cz, spanX, spanZ]);
+  return (
+    <OrbitControls
+      ref={controls}
+      enableZoom={false}
+      enablePan={false}
+      minPolarAngle={0.5}
+      maxPolarAngle={1.35}
+      minAzimuthAngle={-0.6}
+      maxAzimuthAngle={1.1}
+    />
+  );
+}
+
+const NS_TAGS = 8;
+const GEN_TAGS = 10;
+
+function World({ resources, revision, selectedId, onSelect, labels }: ClusterSceneProps) {
+  const layout = useMemo(() => layoutCluster(resources), [resources]);
+  const byId = useMemo(() => new Map(resources.map((r) => [r.id, r])), [resources]);
+  const [hoverId, setHoverId] = useState<string | null>(null);
+  const reduced = useMemo(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches, []);
+  const scan = useRef<THREE.Mesh>(null);
+  const sweep = useRef(2);
+
+  useEffect(() => {
+    sweep.current = reduced ? 2 : -0.25 / 1.1;
+  }, [revision, reduced]);
+  useEffect(() => {
+    document.body.style.cursor = hoverId ? "pointer" : "";
+    return () => {
+      document.body.style.cursor = "";
+    };
+  }, [hoverId]);
+
+  useFrame((_, delta) => {
+    sweep.current += Math.min(delta, 0.2) / 1.1;
+    const p = sweep.current;
+    if (scan.current) {
+      scan.current.visible = p > 0 && p < 1;
+      scan.current.position.x = layout.minX + (layout.maxX - layout.minX) * Math.min(Math.max(p, 0), 1);
+    }
+  });
+
+  const slots = layout.platforms.flatMap((p) => p.slots);
+  const gens = layout.platforms.flatMap((p) => p.generated);
+  const tagFor = (id: string | null) => {
+    const slot = slots.find((s) => s.id === id);
+    const res = id ? byId.get(id) : undefined;
+    if (!slot || !res) return null;
+    const lift = res.outcome === "blocked" ? 1.25 : 0;
+    return {
+      position: [slot.x, PLATFORM_H + lift + 1.45, slot.z] as Vec3,
+      text: `${res.kind} · ${res.name} · ${labels.outcome[res.outcome]}`,
+    };
+  };
+  const selectedTag = tagFor(selectedId);
+  const hoverTag = hoverId !== selectedId ? tagFor(hoverId) : null;
+  const cz = (layout.minZ + layout.maxZ) / 2;
+  const spanZ = layout.maxZ - layout.minZ;
+
+  return (
+    <>
+      <Rig layout={layout} />
+      <ambientLight intensity={1.5} />
+      <directionalLight position={[6, 12, 8]} intensity={1.6} />
+      <Grid
+        infiniteGrid
+        cellSize={1}
+        cellThickness={0.6}
+        cellColor={C.line}
+        sectionSize={5}
+        sectionThickness={1}
+        sectionColor={C.section}
+        fadeDistance={80}
+        fadeStrength={1}
+      />
+
+      {layout.platforms.map((p) => (
+        <group key={p.name}>
+          <mesh position={[p.x, PLATFORM_H / 2, p.z]}>
+            <boxGeometry args={[p.w, PLATFORM_H, p.d]} />
+            <meshStandardMaterial color={C.slab} roughness={0.9} />
+            <Edges color={C.ink} />
+          </mesh>
+          {p.generated.map((g, i) => (
+            <mesh key={`${g.kind}-${g.name}-${i}`} position={[g.x, PLATFORM_H + 0.4, g.z]}>
+              <boxGeometry args={[0.8, 0.8, 0.12]} />
+              <meshStandardMaterial color={C.generate} roughness={0.9} />
+              <Edges color={C.ink} />
+            </mesh>
+          ))}
+        </group>
+      ))}
+
+      {Array.from({ length: NS_TAGS }, (_, i) => {
+        const p = layout.platforms[i];
+        return (
+          <Tag key={i} position={p ? [p.x, 0.1, p.z + p.d / 2 + 0.55] : [0, 0, 0]} hidden={!p} strong>
+            {p ? (p.name === "" ? labels.clusterScoped : p.name) : ""}
+          </Tag>
+        );
+      })}
+      {Array.from({ length: GEN_TAGS }, (_, i) => {
+        const g = gens[i];
+        return (
+          <Tag key={i} position={g ? [g.x, PLATFORM_H + 1.15, g.z] : [0, 0, 0]} hidden={!g}>
+            {g?.kind ?? ""}
+          </Tag>
+        );
+      })}
+
+      {slots.map((slot) => {
+        const res = byId.get(slot.id);
+        return res ? (
+          <Item
+            key={slot.id}
+            slot={slot}
+            res={res}
+            revision={revision}
+            selected={slot.id === selectedId}
+            hovered={slot.id === hoverId}
+            reduced={reduced}
+            onSelect={onSelect}
+            onHover={setHoverId}
+          />
+        ) : null;
+      })}
+
+      <mesh ref={scan} position={[0, 1.4, cz]} visible={false}>
+        <boxGeometry args={[0.05, 2.8, spanZ + 1]} />
+        <meshStandardMaterial color={C.ink} transparent opacity={0.16} />
+      </mesh>
+
+      <Tag position={selectedTag?.position ?? [0, 0, 0]} hidden={!selectedTag} strong>
+        {selectedTag?.text ?? ""}
+      </Tag>
+      <Tag position={hoverTag?.position ?? [0, 0, 0]} hidden={!hoverTag}>
+        {hoverTag?.text ?? ""}
+      </Tag>
+    </>
+  );
+}
+
+export default function ClusterScene(props: ClusterSceneProps) {
+  const [ready, setReady] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  return (
+    <div ref={wrap} className="relative h-full w-full overflow-hidden" data-scene-ready={ready ? "" : undefined}>
+      <Canvas dpr={[1, 2]} gl={{ antialias: true, alpha: true }} onCreated={() => setReady(true)}>
+        <OrthographicCamera makeDefault position={[2.5, 10, 12]} near={-80} far={160} />
+        <TagPortal.Provider value={wrap as RefObject<HTMLElement>}>
+          <World {...props} />
+        </TagPortal.Provider>
+      </Canvas>
+    </div>
+  );
+}

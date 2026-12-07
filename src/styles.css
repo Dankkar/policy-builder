@@ -1,0 +1,108 @@
+/*
+ * Tailwind v4 entry: config lives here, with no tailwind.config.js or PostCSS plugin.
+ * - Keep every @import in this top block, above @theme and the rest of the file. Install an
+ *   npm package before @importing its CSS. Never @import a remote URL (web fonts, CDN CSS): the
+ *   build resolves @import from the filesystem. Load those with a <link> in the head() of
+ *   src/routes/__root.tsx and name the family in a --font-* token in @theme below.
+ */
+@import "tailwindcss" source(none);
+@source "../src";
+@import "tw-animate-css";
+
+/*
+ * Design system: a drafting-paper look. Warm paper surfaces, ink text, one blueprint blue,
+ * and six status colors that mean the same thing everywhere (panels and the 3D scene):
+ * allow = compliant, audit = reported, warn = warned, block = rejected, unknown = not evaluated,
+ * idle = out of scope, plus mutate, generate and verify.
+ * All colors are oklch. To add a color: define it in :root, register it in @theme inline.
+ */
+
+@theme {
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Space Grotesk", "IBM Plex Sans", ui-sans-serif, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-ring-offset-background: var(--background);
+  --color-allow: var(--allow);
+  --color-audit: var(--audit);
+  --color-audit-ink: var(--audit-ink);
+  --color-block: var(--block);
+  --color-mutate: var(--mutate);
+  --color-generate: var(--generate);
+  --color-verify: var(--verify);
+  --color-scene: var(--scene);
+  --color-warn: var(--warn);
+  --color-unknown: var(--unknown);
+  --color-idle: var(--idle);
+}
+
+:root {
+  --radius: 0.375rem;
+  --background: oklch(0.968 0.008 85);
+  --foreground: oklch(0.24 0.035 258);
+  --card: oklch(0.992 0.004 85);
+  --card-foreground: oklch(0.24 0.035 258);
+  --popover: oklch(0.992 0.004 85);
+  --popover-foreground: oklch(0.24 0.035 258);
+  --primary: oklch(0.42 0.13 258);
+  --primary-foreground: oklch(0.985 0.004 85);
+  --secondary: oklch(0.94 0.01 85);
+  --secondary-foreground: oklch(0.24 0.035 258);
+  --muted: oklch(0.945 0.009 85);
+  --muted-foreground: oklch(0.47 0.025 258);
+  --accent: oklch(0.93 0.025 258);
+  --accent-foreground: oklch(0.3 0.08 258);
+  --destructive: oklch(0.55 0.2 27);
+  --destructive-foreground: oklch(0.985 0.004 85);
+  --border: oklch(0.87 0.012 85);
+  --input: oklch(0.87 0.012 85);
+  --ring: oklch(0.42 0.13 258);
+  --allow: oklch(0.55 0.13 152);
+  --audit: oklch(0.74 0.15 75);
+  --audit-ink: oklch(0.47 0.1 70);
+  --block: oklch(0.55 0.2 27);
+  --mutate: oklch(0.55 0.15 248);
+  --generate: oklch(0.52 0.17 300);
+  --verify: oklch(0.53 0.09 200);
+  --scene: oklch(0.955 0.01 85);
+  --warn: oklch(0.85 0.13 95);
+  --unknown: oklch(0.62 0.02 258);
+  --idle: oklch(0.84 0.012 85);
+}
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+  }
+}

@@ -1,0 +1,80 @@
+export type Lang = "vi" | "en";
+export type Mode = "learn" | "expert";
+export type L = Record<Lang, string>;
+export type RuleType = "validate" | "mutate" | "generate" | "verifyImages";
+/** What happens to a violating request: rejected, admitted and reported, or admitted with a warning. */
+export type Action = "Enforce" | "Audit" | "Warn";
+export type RuleStatus = "pass" | "fail" | "mutated" | "generated" | "error";
+export type Outcome = "blocked" | "audited" | "warned" | "passed" | "unknown" | "unmatched";
+export type Obj = Record<string, unknown>;
+
+export interface GenItem {
+  kind: string;
+  name: string;
+}
+
+export interface RuleResult {
+  policy: string;
+  rule: string;
+  type: RuleType;
+  action: Action;
+  status: RuleStatus;
+  message: L;
+  changes: string[];
+}
+
+export interface ResourceResult {
+  id: string;
+  kind: string;
+  name: string;
+  /** Empty for cluster-scoped resources. */
+  namespace: string;
+  outcome: Outcome;
+  mutated: boolean;
+  generated: GenItem[];
+  results: RuleResult[];
+  images: string[];
+}
+
+export interface PolicyInfo {
+  name: string;
+  kind: string;
+  rules: number;
+  actions: Action[];
+  types: RuleType[];
+}
+
+export interface Score {
+  total: number;
+  inScope: number;
+  passed: number;
+  blocked: number;
+  audited: number;
+  warned: number;
+  unknown: number;
+  /** 0-100, or null when no resource is in the policy's scope. */
+  value: number | null;
+}
+
+export interface Evaluation {
+  resources: ResourceResult[];
+  policies: PolicyInfo[];
+  warnings: L[];
+  score: Score;
+}
+
+export type Source = "policy" | "resources" | "context";
+
+export interface EngineError {
+  source: Source;
+  message: L;
+  line?: number;
+}
+
+export type EngineOutput = { ok: true; evaluation: Evaluation } | { ok: false; errors: EngineError[] };
+
+export interface EngineInput {
+  policy: string;
+  resources: string;
+  context: string;
+}

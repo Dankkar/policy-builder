@@ -176,7 +176,7 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
         </div>
       </header>
 
-      <main style={{ "--editor-width": editorOpen ? `${editorWidth}%` : "3.5rem" } as React.CSSProperties} className="mx-auto grid max-w-[1900px] gap-4 px-4 py-4 lg:grid-cols-[var(--editor-width)_minmax(0,1fr)]">
+      <main style={{ "--editor-width": editorOpen ? `${editorWidth}%` : "3.5rem" } as React.CSSProperties} className="mx-auto grid max-w-[1900px] gap-4 px-4 py-4 motion-safe:transition-[grid-template-columns] motion-safe:duration-300 motion-safe:ease-out lg:grid-cols-[var(--editor-width)_minmax(0,1fr)]">
         {/* ---------- editor ---------- */}
         <div className="min-w-0 space-y-3 lg:sticky lg:top-4 lg:self-start">
           <div className="flex items-center gap-2 rounded-lg border bg-card p-2">
@@ -325,6 +325,7 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
               <span className="text-muted-foreground">{filtered.length}/{resources.length}</span>
               {(query || group || kindFilter !== "all" || outcomeFilter !== "all") && <button className="underline" onClick={() => { setQuery(""); setGroup(""); setKindFilter("all"); setOutcomeFilter("all"); }}>{lang === "vi" ? "Xóa lọc" : "Clear"}</button>}
             </div>
+            {filtered.length === 0 && <p className="border-b px-3 py-2 text-xs text-muted-foreground">{lang === "vi" ? "Không có tài nguyên khớp bộ lọc." : "No resources match the current filters."}</p>}
             {filtered.length > 200 && <p className="border-b px-3 py-2 text-xs text-muted-foreground">{lang === "vi" ? "Đang gom nhóm để giữ hiệu năng. Bấm nhóm để xem chi tiết." : "Grouped for performance. Select a group to see details."}</p>}
             <div className="relative h-[320px] bg-scene sm:h-[440px]">
               <ClientOnly fallback={null}>
@@ -349,6 +350,7 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
                 </Suspense>
               </ClientOnly>
             </div>
+            <p className="border-t px-3 py-2 text-xs text-muted-foreground">{lang === "vi" ? "Kéo để xoay · cuộn để zoom · kéo chuột phải để di chuyển · biểu tượng chỉ là suy đoán từ manifest" : "Drag to orbit · scroll to zoom · right-drag to pan · icons are inferred from manifest data"}</p>
             <ul aria-label={t("legend")} className="flex flex-wrap gap-x-4 gap-y-1 border-t px-3 py-2">
               {(
                 [

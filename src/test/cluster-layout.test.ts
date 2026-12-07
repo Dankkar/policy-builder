@@ -14,3 +14,11 @@ describe("cluster grouping", () => {
     expect(layoutCluster([pod("a", "node-a")]).platforms[0].name).toBe("default");
   });
 });
+
+it("keeps every resource in a deterministic large cluster layout", async () => {
+  const { makeCluster } = await import("./fixtures/large-cluster");
+  const resources = makeCluster(1000);
+  const first = layoutCluster(resources, "node");
+  expect(first.platforms.flatMap((p) => p.slots)).toHaveLength(1000);
+  expect(layoutCluster(resources, "node")).toEqual(first);
+});

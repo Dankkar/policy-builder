@@ -338,9 +338,13 @@ function World({ resources, revision, selectedId, onSelect, labels, groupBy, foc
 
       {Array.from({ length: NS_TAGS }, (_, i) => {
         const p = layout.platforms[i];
+        const flagged = p?.slots.filter((slot) => {
+          const outcome = byId.get(slot.id)?.outcome;
+          return outcome === "blocked" || outcome === "audited" || outcome === "warned" || outcome === "unknown";
+        }).length ?? 0;
         return (
           <Tag key={i} position={p ? [p.x, 0.1, p.z + p.d / 2 + 0.55] : [0, 0, 0]} hidden={!p} strong>
-            {p ? `${p.name === "__cluster__" ? labels.clusterScoped : p.name === "__unscheduled__" ? "No node" : p.name === "__nonpod__" ? "Other" : p.name} · ${p.slots.length}` : ""}
+            {p ? `${p.name === "__cluster__" ? labels.clusterScoped : p.name === "__unscheduled__" ? "No node" : p.name === "__nonpod__" ? "Other" : p.name} · ${p.slots.length}${flagged ? ` · ⚑ ${flagged}` : ""}` : ""}
           </Tag>
         );
       })}

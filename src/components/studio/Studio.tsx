@@ -1,5 +1,5 @@
 import { ClientOnly } from "@tanstack/react-router";
-import { Play, PanelLeftClose, PanelLeftOpen, Database, Server, Globe, BarChart3, Boxes, RotateCcw, FolderOpen } from "lucide-react";
+import { Play, PanelLeftClose, PanelLeftOpen, Database, Server, Globe, BarChart3, Boxes, RotateCcw, FolderOpen, Download, Upload } from "lucide-react";
 import { workloadIcon } from "@/lib/kyverno/workload-icon";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import { makeT, type DictKey } from "@/lib/i18n";
 import { evaluateWithEngine } from "@/lib/engines";
 import { filterPolicyDocs, listPolicies } from "@/lib/kyverno/engine";
 import { mergeIntoBuffer, reviewImport, type ImportedFile, type ReviewItem } from "@/lib/import";
+import { parseWorkspace, serializeWorkspace } from "@/lib/workspace-file";
 import { SAMPLE_CONTEXT, SAMPLE_RESOURCES, TEMPLATES } from "@/lib/kyverno/samples";
 import type {
   EngineError,
@@ -96,6 +97,7 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
   const [reviewChecked, setReviewChecked] = useState<ReadonlySet<string>>(new Set());
   const fileInput = useRef<HTMLInputElement>(null);
   const importContents = useRef(new Map<string, string>());
+  const wsInput = useRef<HTMLInputElement>(null);
   const latest = useRef(drafts);
   latest.current = drafts;
 
@@ -129,6 +131,29 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
     for (const s of SOURCES) next[s] = mergeIntoBuffer(next[s], byRole[s]);
     setDrafts(next);
     setReview(null);
+  };
+
+  const exportWorkspace = () => {
+    const blob = new Blob([serializeWorkspace(latest.current, [...disabledPolicies])], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "policy-builder-workspace.json";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const onWorkspacePicked = async (list: FileList | null) => {
+    const f = list?.[0];
+    if (!f) return;
+    const out = parseWorkspace(await f.text());
+    if (!out.ok) {
+      setErrors([{ source: "policy", message: out.error }]);
+      return;
+    }
+    const nextDisabled = new Set(out.data.disabledPolicies);
+    setDrafts(out.data.drafts);
+    if (applyWith(out.data.drafts, nextDisabled)) setDisabledPolicies(nextDisabled);
   };
 
   useEffect(() => {
@@ -296,6 +321,24 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
                   {...({ webkitdirectory: "" } as Record<string, string>)}
                   onChange={(e) => {
                     void onFilesPicked(e.target.files);
+                    e.target.value = "";
+                  }}
+                />
+                <Button size="sm" variant="outline" className="h-8" onClick={exportWorkspace} title={t("exportWs")}>
+                  <Download />
+                  {t("exportWs")}
+                </Button>
+                <Button size="sm" variant="outline" className="h-8" onClick={() => wsInput.current?.click()} title={t("importWs")}>
+                  <Upload />
+                  {t("importWs")}
+                </Button>
+                <input
+                  ref={wsInput}
+                  type="file"
+                  accept=".json,application/json"
+                  className="hidden"
+                  onChange={(e) => {
+                    void onWorkspacePicked(e.target.files);
                     e.target.value = "";
                   }}
                 />

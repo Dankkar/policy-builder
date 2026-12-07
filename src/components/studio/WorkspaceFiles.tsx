@@ -1,28 +1,35 @@
-import { Check, ChevronDown, ChevronRight, FilePlus2, Pencil, Trash2, X } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState, type KeyboardEvent } from "react";
+import { Check, FilePlus2, Pencil, Trash2, X } from "lucide-react";
+import { Segmented } from "@/components/studio/parts";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import type { T } from "@/lib/i18n";
 import type { Lang, Source } from "@/lib/kyverno/types";
 import { cn } from "@/lib/utils";
 import { isFileDirty, type WorkspaceEntry } from "@/lib/workspace";
 
-const SOURCES: Source[] = ["policy", "resources", "context"];
+const PRIMARY_TABS: Source[] = ["policy", "resources"];
 
-interface Props {
+export interface WorkspaceFilesProps {
   role: Source;
   entries: readonly WorkspaceEntry[];
   appliedEntries: readonly WorkspaceEntry[];
   activePath: string | null;
-  open: boolean;
   errorPaths: ReadonlySet<string>;
   lang: Lang;
   t: T;
-  onToggleOpen: () => void;
+  onChangeTab: (role: Source) => void;
   onSelect: (path: string) => void;
   onAdd: () => void;
   onToggleEnabled: (path: string) => void;
-  onChangeRole: (path: string, nextRole: Source) => void;
   onRename: (oldPath: string, newPath: string) => { ok: true; path: string } | { ok: false; reason: "empty" | "duplicate" };
   onDelete: (path: string) => void;
+}
+
+function splitPath(path: string): { dir: string; base: string } {
+  const idx = path.lastIndexOf("/");
+  if (idx === -1) return { dir: "", base: path };
+  return { dir: path.slice(0, idx), base: path.slice(idx + 1) };
 }
 
 export function WorkspaceFiles({
@@ -30,254 +37,344 @@ export function WorkspaceFiles({
   entries,
   appliedEntries,
   activePath,
-  open,
   errorPaths,
   lang,
   t,
-  onToggleOpen,
+  onChangeTab,
   onSelect,
   onAdd,
   onToggleEnabled,
-  onChangeRole,
   onRename,
   onDelete,
-}: Props) {
+}: WorkspaceFilesProps) {
   const [filter, setFilter] = useState("");
-  const [renamingPath, setRenamingPath] = useState<string | null>(null);
-  const [renameDraft, setRenameDraft] = useState("");
+  const [editingPath, setEditingPath] = useState<string | null>(null);
+  const [draftPath, setDraftPath] = useState("");
   const [renameError, setRenameError] = useState<string | null>(null);
   const [confirmDeletePath, setConfirmDeletePath] = useState<string | null>(null);
+  const tabRefs = useRef(new Map<string, HTMLButtonElement>());
 
-  const roleEntries = entries.filter((e) => e.role === role);
-  const enabledCount = roleEntries.filter((e) => e.enabled).length;
-  const visible = filter.trim()
-    ? roleEntries.filter((e) => e.path.toLowerCase().includes(filter.trim().toLowerCase()))
+  const roleEntries = entries.filter((entry) => entry.role === role);
+  const contextCount = entries.filter((entry) => entry.role === "context").length;
+  const enabledCount = roleEntries.filter((entry) => entry.enabled).length;
+  const canDelete = roleEntries.length > 1 || role !== "policy";
+
+  const normalizedFilter = roleEntries.length > 5 ? filter.trim().toLowerCase() : "";
+  const visible = normalizedFilter
+    ? roleEntries.filter((entry) => entry.path.toLowerCase().includes(normalizedFilter))
     : roleEntries;
-  const activeDirty = activePath ? isFileDirty(activePath, entries, appliedEntries) : false;
-  const activeError = activePath ? errorPaths.has(activePath) : false;
 
-  const commitRename = (oldPath: string) => {
-    const res = onRename(oldPath, renameDraft);
-    if (!res.ok) {
-      setRenameError(res.reason === "duplicate" ? t("duplicatePath") : null);
-      if (res.reason === "empty") setRenamingPath(null);
+  const switchRole = (nextRole: Source) => {
+    setEditingPath(null);
+    setRenameError(null);
+    setConfirmDeletePath(null);
+    onChangeTab(nextRole);
+  };
+
+  const submitRename = () => {
+    if (!editingPath) return;
+    const trimmed = draftPath.trim();
+    if (trimmed === editingPath) {
+      setEditingPath(null);
+      setRenameError(null);
       return;
     }
-    setRenamingPath(null);
+    const result = onRename(editingPath, trimmed);
+    if (!result.ok) {
+      setRenameError(
+        result.reason === "duplicate"
+          ? t("duplicatePath")
+          : lang === "vi"
+            ? "Tên tệp không được để trống."
+            : "File path cannot be empty.",
+      );
+      return;
+    }
+    setEditingPath(null);
     setRenameError(null);
   };
 
+  const handleTabKeyDown = (e: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    if (visible.length === 0) return;
+    let nextIndex = -1;
+    if (e.key === "ArrowDown") nextIndex = (index + 1) % visible.length;
+    else if (e.key === "ArrowUp") nextIndex = (index - 1 + visible.length) % visible.length;
+    else if (e.key === "Home") nextIndex = 0;
+    else if (e.key === "End") nextIndex = visible.length - 1;
+    if (nextIndex === -1) return;
+
+    e.preventDefault();
+    const target = visible[nextIndex];
+    if (!target) return;
+    onSelect(target.path);
+    tabRefs.current.get(target.path)?.focus();
+  };
+
   return (
-    <div className="border-b bg-muted/40">
-      <div className="flex items-center gap-2 px-3 py-1.5 text-xs" data-testid="file-bar">
-        <button
-          type="button"
-          onClick={onToggleOpen}
-          aria-expanded={open}
-          aria-controls="workspace-file-explorer"
-          className="flex min-w-0 flex-1 items-center gap-1.5 text-left hover:text-primary"
-        >
-          {open ? <ChevronDown className="size-3.5 shrink-0" /> : <ChevronRight className="size-3.5 shrink-0" />}
-          <span className="shrink-0 font-medium text-muted-foreground">{t("filesLabel")}</span>
-          {roleEntries.length > 0 && (
-            <span className="shrink-0 rounded-xs bg-muted px-1 py-0.2 font-mono text-[10px] text-muted-foreground">
-              {enabledCount}/{roleEntries.length}
-            </span>
-          )}
-          <span className="truncate font-mono text-foreground">{activePath ?? "—"}</span>
-          {activeDirty && (
-            <span className="size-1.5 shrink-0 rounded-full bg-audit-ink" title={t("unsaved")} aria-label={t("unsaved")} />
-          )}
-          {activeError && <span className="size-1.5 shrink-0 rounded-full bg-block" aria-hidden />}
-        </button>
-        <button
-          type="button"
-          onClick={onAdd}
-          className="inline-flex shrink-0 items-center gap-1 rounded-sm border bg-background px-2 py-0.5 text-[11px] font-medium hover:bg-accent"
-        >
-          <FilePlus2 className="size-3" />
-          {t("newFile")}
-        </button>
+    <aside
+      aria-label={t("filesLabel")}
+      className="flex min-h-0 flex-col border-b bg-muted/20 md:border-r md:border-b-0"
+    >
+      <div className="border-b p-1.5">
+        <Segmented<Source>
+          label={t("editorAria")}
+          value={role}
+          onChange={switchRole}
+          options={PRIMARY_TABS.map((s) => ({ value: s, label: t(`tab_${s}`) }))}
+          className="grid w-full grid-cols-2"
+        />
       </div>
 
-      {open && (
-        <div id="workspace-file-explorer" data-testid="file-explorer" className="border-t bg-card/60 px-3 py-2">
-          {roleEntries.length > 5 && (
-            <input
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-              placeholder={t("filterFiles")}
-              aria-label={t("filterFiles")}
-              className="mb-2 h-7 w-full rounded-md border bg-background px-2 text-xs"
-            />
-          )}
-          {roleEntries.length === 0 ? (
-            <div className="flex items-center justify-between gap-2 py-1 text-xs text-muted-foreground">
-              <span>{t("noFilesInTab")}</span>
-              <button
-                type="button"
-                onClick={onAdd}
-                className="underline hover:text-foreground"
-              >
-                + {t("newFile")}
-              </button>
-            </div>
-          ) : (
-            <ul className="max-h-48 space-y-1 overflow-auto">
-              {visible.map((entry) => {
-                const isSelected = entry.path === activePath;
-                const entryDirty = isFileDirty(entry.path, entries, appliedEntries);
-                const hasError = errorPaths.has(entry.path);
-                const isRenaming = renamingPath === entry.path;
-                const isConfirmDelete = confirmDeletePath === entry.path;
+      <div className="flex items-center justify-between gap-2 border-b px-2.5 py-1.5">
+        <span className="text-[11px] font-medium tabular-nums text-muted-foreground">
+          {enabledCount}/{roleEntries.length}
+        </span>
+        <Button type="button" variant="ghost" size="sm" className="h-6 px-1.5 text-[11px]" onClick={onAdd}>
+          <FilePlus2 className="size-3" />
+          {t("newFile")}
+        </Button>
+      </div>
 
-                return (
-                  <li
-                    key={entry.path}
-                    className={cn(
-                      "flex flex-wrap items-center gap-1.5 rounded-sm px-1.5 py-1 text-xs",
-                      isSelected ? "bg-accent" : "hover:bg-muted/70",
-                    )}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={entry.enabled}
-                      onChange={() => onToggleEnabled(entry.path)}
-                      aria-label={`${entry.path} ${lang === "vi" ? "bật/tắt trong mô phỏng" : "toggle in simulation"}`}
-                    />
+      {roleEntries.length > 5 && (
+        <div className="border-b p-1.5">
+          <Input
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            placeholder={t("filterFiles")}
+            aria-label={t("filterFiles")}
+            className="h-7 bg-background text-xs"
+          />
+        </div>
+      )}
 
-                    {isRenaming ? (
-                      <div className="flex min-w-0 flex-1 items-center gap-1">
-                        <input
-                          value={renameDraft}
-                          onChange={(e) => {
-                            setRenameDraft(e.target.value);
-                            setRenameError(null);
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") commitRename(entry.path);
-                            if (e.key === "Escape") {
-                              setRenamingPath(null);
-                              setRenameError(null);
-                            }
-                          }}
-                          aria-label={t("renameFile")}
-                          autoFocus
-                          className="h-6 min-w-0 flex-1 rounded-sm border bg-background px-1.5 font-mono text-xs"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => commitRename(entry.path)}
-                          aria-label={lang === "vi" ? "Lưu tên" : "Save name"}
-                          className="rounded-sm p-0.5 hover:bg-muted"
-                        >
-                          <Check className="size-3.5 text-allow" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setRenamingPath(null);
-                            setRenameError(null);
-                          }}
-                          aria-label={t("importCancel")}
-                          className="rounded-sm p-0.5 hover:bg-muted"
-                        >
-                          <X className="size-3.5" />
-                        </button>
-                        {renameError && <span className="text-[11px] text-block">{renameError}</span>}
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onSelect(entry.path);
-                          setConfirmDeletePath(null);
-                        }}
-                        className={cn(
-                          "flex min-w-0 flex-1 items-center gap-1.5 text-left font-mono text-xs",
-                          isSelected && "font-medium",
-                          !entry.enabled && "text-muted-foreground line-through",
-                        )}
-                      >
-                        <span className="truncate">{entry.path}</span>
-                        {entryDirty && (
-                          <span className="size-1.5 shrink-0 rounded-full bg-audit-ink" title={t("unsaved")} />
-                        )}
-                        {hasError && <span className="size-1.5 shrink-0 rounded-full bg-block" />}
-                      </button>
-                    )}
+      <div
+        role="tablist"
+        aria-orientation="vertical"
+        aria-label={t("filesLabel")}
+        data-testid="file-explorer"
+        className="max-h-48 min-h-0 flex-1 space-y-0.5 overflow-y-auto p-1.5 md:max-h-none"
+      >
+        {visible.length === 0 ? (
+          <p className="px-2 py-3 text-xs text-muted-foreground">{t("noFilesInTab")}</p>
+        ) : (
+          visible.map((entry, index) => {
+            const isSelected = activePath === entry.path;
+            const isDirty = isFileDirty(entry.path, entries, appliedEntries);
+            const hasError = errorPaths.has(entry.path);
+            const { dir, base } = splitPath(entry.path);
 
-                    <select
-                      aria-label={`${entry.path} role`}
-                      value={entry.role}
-                      onChange={(e) => onChangeRole(entry.path, e.target.value as Source)}
-                      className="h-6 rounded-sm border bg-background px-1 text-[11px]"
-                    >
-                      {SOURCES.map((s) => (
-                        <option key={s} value={s}>
-                          {t(`tab_${s}`)}
-                        </option>
-                      ))}
-                    </select>
-
-                    {!isRenaming && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setRenamingPath(entry.path);
-                          setRenameDraft(entry.path);
+            if (editingPath === entry.path) {
+              return (
+                <form
+                  key={entry.path}
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    submitRename();
+                  }}
+                  className="space-y-1 rounded-md border bg-card p-1.5 shadow-xs"
+                >
+                  <div className="flex items-center gap-1">
+                    <Input
+                      autoFocus
+                      value={draftPath}
+                      onChange={(e) => {
+                        setDraftPath(e.target.value);
+                        if (renameError) setRenameError(null);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape") {
+                          setEditingPath(null);
                           setRenameError(null);
-                          setConfirmDeletePath(null);
-                        }}
-                        aria-label={`${t("renameFile")}: ${entry.path}`}
-                        title={t("renameFile")}
-                        className="rounded-sm p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-                      >
-                        <Pencil className="size-3" />
-                      </button>
-                    )}
+                        }
+                      }}
+                      aria-label={t("renameFile")}
+                      className="h-6 min-w-0 flex-1 px-1.5 font-mono text-[11px]"
+                    />
+                    <button
+                      type="submit"
+                      aria-label={lang === "vi" ? "Lưu tên" : "Save name"}
+                      className="cursor-pointer rounded p-1 text-muted-foreground hover:bg-secondary hover:text-foreground"
+                    >
+                      <Check className="size-3" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={t("importCancel")}
+                      onClick={() => {
+                        setEditingPath(null);
+                        setRenameError(null);
+                      }}
+                      className="cursor-pointer rounded p-1 text-muted-foreground hover:bg-secondary hover:text-foreground"
+                    >
+                      <X className="size-3" />
+                    </button>
+                  </div>
+                  {renameError && (
+                    <p role="alert" className="text-[11px] leading-tight text-destructive">
+                      {renameError}
+                    </p>
+                  )}
+                </form>
+              );
+            }
 
-                    {isConfirmDelete ? (
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onDelete(entry.path);
-                            setConfirmDeletePath(null);
-                          }}
-                          className="rounded-sm bg-block px-1.5 py-0.5 text-[10px] font-medium text-white"
-                        >
-                          {t("deleteFile")}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeletePath(null)}
-                          className="rounded-sm border bg-background px-1.5 py-0.5 text-[10px]"
-                        >
-                          {t("importCancel")}
-                        </button>
-                      </div>
-                    ) : (
+            if (confirmDeletePath === entry.path) {
+              return (
+                <div
+                  key={entry.path}
+                  role="alertdialog"
+                  aria-label={t("deleteFile")}
+                  className="space-y-1.5 rounded-md border border-destructive/40 bg-card p-2 text-[11px] shadow-xs"
+                >
+                  <p className="leading-snug text-foreground">{t("deleteDirtyConfirm")}</p>
+                  <div className="flex items-center justify-end gap-1">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-6 px-2 text-[11px]"
+                      onClick={() => setConfirmDeletePath(null)}
+                    >
+                      {t("importCancel")}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      size="sm"
+                      className="h-6 px-2 text-[11px]"
+                      onClick={() => {
+                        setConfirmDeletePath(null);
+                        onDelete(entry.path);
+                      }}
+                    >
+                      {t("deleteFile")}
+                    </Button>
+                  </div>
+                </div>
+              );
+            }
+
+            return (
+              <div
+                key={entry.path}
+                className={cn(
+                  "group/row flex items-start gap-1.5 rounded-md border-l-2 px-1.5 py-1.5 transition-colors",
+                  isSelected
+                    ? "border-l-primary bg-card text-foreground shadow-xs"
+                    : "border-l-transparent text-muted-foreground hover:bg-muted/70 hover:text-foreground",
+                )}
+              >
+                <input
+                  type="checkbox"
+                  checked={entry.enabled}
+                  onChange={() => onToggleEnabled(entry.path)}
+                  aria-label={
+                    lang === "vi" ? `Bật hoặc tắt ${entry.path}` : `Include ${entry.path} in run`
+                  }
+                  className="mt-0.5 size-3.5 shrink-0 cursor-pointer accent-primary"
+                />
+                <button
+                  ref={(el) => {
+                    if (el) tabRefs.current.set(entry.path, el);
+                    else tabRefs.current.delete(entry.path);
+                  }}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  title={entry.path}
+                  onClick={() => onSelect(entry.path)}
+                  onKeyDown={(e) => handleTabKeyDown(e, index)}
+                  className="min-w-0 flex-1 cursor-pointer text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                >
+                  <span className="flex items-center gap-1">
+                    <span
+                      className={cn(
+                        "truncate text-xs font-medium",
+                        !entry.enabled && "line-through opacity-60",
+                      )}
+                    >
+                      {base}
+                    </span>
+                    {isDirty && (
+                      <span
+                        aria-label={t("unsaved")}
+                        title={t("unsaved")}
+                        className="size-1.5 shrink-0 rounded-full bg-audit-ink"
+                      />
+                    )}
+                    {hasError && (
+                      <span
+                        aria-label={lang === "vi" ? "Lỗi YAML" : "YAML error"}
+                        title={lang === "vi" ? "Lỗi YAML" : "YAML error"}
+                        className="size-1.5 shrink-0 rounded-full bg-destructive"
+                      />
+                    )}
+                  </span>
+                  {dir ? (
+                    <span className="block truncate font-mono text-[10px] leading-tight text-muted-foreground">
+                      {dir}
+                    </span>
+                  ) : null}
+                </button>
+                <div
+                  className={cn(
+                    "flex shrink-0 items-center gap-0.5 transition-opacity",
+                    isSelected
+                      ? "opacity-100"
+                      : "opacity-100 md:opacity-0 md:group-hover/row:opacity-100 md:group-focus-within/row:opacity-100",
+                  )}
+                >
+                    <button
+                      type="button"
+                      aria-label={`${t("renameFile")}: ${entry.path}`}
+                      title={t("renameFile")}
+                      onClick={() => {
+                        setConfirmDeletePath(null);
+                        setEditingPath(entry.path);
+                        setDraftPath(entry.path);
+                        setRenameError(null);
+                      }}
+                      className="cursor-pointer rounded p-0.5 text-muted-foreground hover:bg-secondary hover:text-foreground"
+                    >
+                      <Pencil className="size-3" />
+                    </button>
+                    {canDelete && (
                       <button
                         type="button"
-                        onClick={() => {
-                          if (entryDirty) setConfirmDeletePath(entry.path);
-                          else onDelete(entry.path);
-                        }}
                         aria-label={`${t("deleteFile")}: ${entry.path}`}
                         title={t("deleteFile")}
-                        className="rounded-sm p-1 text-muted-foreground hover:bg-muted hover:text-block"
+                        onClick={() => {
+                          if (isDirty) setConfirmDeletePath(entry.path);
+                          else onDelete(entry.path);
+                        }}
+                        className="cursor-pointer rounded p-0.5 text-muted-foreground hover:bg-secondary hover:text-destructive"
                       >
                         <Trash2 className="size-3" />
                       </button>
                     )}
-                  </li>
-                );
-              })}
-            </ul>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      <div className="mt-auto flex items-center justify-between gap-2 border-t bg-muted/40 p-1.5">
+        <button
+          type="button"
+          aria-pressed={role === "context"}
+          onClick={() => switchRole("context")}
+          className={cn(
+            "flex-1 cursor-pointer rounded-sm px-2.5 py-1 text-left text-xs font-medium transition-colors",
+            role === "context"
+              ? "bg-card text-foreground shadow-xs"
+              : "text-muted-foreground hover:bg-card/60 hover:text-foreground",
           )}
-        </div>
-      )}
-    </div>
+        >
+          {t("tab_context")}
+        </button>
+        <span className="pr-1 text-[11px] tabular-nums text-muted-foreground">{contextCount}</span>
+      </div>
+    </aside>
   );
 }

@@ -172,7 +172,10 @@ const ruleMatches = (rule: Obj, o: Obj, ns: string, env: Env) =>
   blockMatches(rule["match"], o, ns, env, false) &&
   !(rule["exclude"] !== undefined && blockMatches(rule["exclude"], o, ns, env, true));
 
-const toAction = (v: unknown): Action => (String(v).toLowerCase() === "enforce" ? "Enforce" : "Audit");
+const toAction = (v: unknown): Action => {
+  const s = String(v).toLowerCase();
+  return s === "enforce" ? "Enforce" : s === "warn" ? "Warn" : "Audit";
+};
 const unsupported = (what: string): RunOut => ({
   status: "error",
   message: l(`Chưa mô phỏng được: ${what}.`, `Not simulated yet: ${what}.`),

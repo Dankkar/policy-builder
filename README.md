@@ -17,7 +17,7 @@ bun install --frozen-lockfile
 bun run dev
 ```
 
-Use `bun run lint`, `bun run test`, and `bun run build` to validate changes. See [contributing](CONTRIBUTING.md) for the pull request workflow and [policy engines](docs/policy-engines.md) for the proposed path to supporting other policy technologies. Everything you paste stays in your browser — see [local data & privacy](docs/local-data.md).
+Use `bun run lint`, `bun run test`, and `bun run build` to validate changes. See [contributing](CONTRIBUTING.md) for the pull request workflow, [policy engines](docs/policy-engines.md) for the proposed path to supporting other policy technologies, and [supported policy behavior](docs/supported-behavior.md) for the simulation's support matrix against Kyverno. Everything you paste stays in your browser — see [local data & privacy](docs/local-data.md).
 
 ## Roadmap
 

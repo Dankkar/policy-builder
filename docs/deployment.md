@@ -1,16 +1,25 @@
-# Deployment
+# Static deployment
 
-Policy Builder currently uses TanStack Start and Nitro, including a server entry. Its standard build is not a verified static-only export. Do not upload the client assets alone to a static host and assume that routing works.
+Policy Builder is a browser application. Its production build generates a static SPA shell and assets in `dist/client`; policy evaluation happens in the browser and no Kubernetes connection is required. The build process uses Node, but the published site needs only a static file server.
+
+## Build locally
+
+```sh
+bun install --frozen-lockfile
+bun run build
+node scripts/check-static.mjs
+```
+
+Serve `dist/client` with a static HTTP server. Configure it to serve existing files first and fall back to `/index.html` for other routes. Do not open `index.html` with `file://`: module loading requires HTTP. SPA mode does not make the app installable or guarantee offline operation: the site must first load all needed assets from the host.
 
 ## Vercel
 
-1. Import `newnol/policy-builder` into Vercel and connect the repository. Choose the TanStack Start framework if prompted.
-2. Use Node.js 22. Use `bun install --frozen-lockfile` as the install command and `bun run build` as the build command. Leave the output directory at the framework default.
-3. Vercel sets `VERCEL` during builds; `vite.config.ts` selects the Nitro Vercel preset for that environment. Preview deployments for pull requests and production deployments from `main` are managed by the Vercel Git integration, subject to its account and repository settings.
-4. After the first deployment, check the homepage, language/mode switching, YAML editing and a sample simulation. Confirm preview and production use the intended branches.
+Import the GitHub repository. `vercel.json` sets the install/build commands, static output directory and filesystem-first fallback; choose **Other** if the project asks for a framework. Vercel's Git integration can produce pull request previews and deploy `main` once the project is connected. CI does not configure or verify the external Vercel project. Deployments do not require an application server or GitHub deployment token.
 
-No deployment token is required in GitHub Actions when using Vercel's Git integration. CI does not itself deploy or guarantee that Vercel waits for checks. Configure branch protection and deployment settings if deployments must depend on passing CI.
+## Cloudflare Pages and other hosts
 
-## Other providers / static hosting
+Use build command `bun run build`, output directory `dist/client`, Node 22, and Bun 1.3.5. The generated `_redirects` file provides a filesystem-first SPA fallback on platforms that support Netlify/Cloudflare Pages redirects. On another host configure equivalent behavior explicitly and check that missing JS/CSS assets are not mistakenly served as HTML. Test the root page, `?lang=en&mode=expert`, a refresh, and browser navigation after deployment.
 
-The existing config defaults to a Cloudflare-oriented Nitro target. Other providers may require a different Nitro preset and provider-specific configuration. For a static-only host, first implement and test TanStack Start SPA/prerender mode, identify the actual build output and configure fallback routing. Verify all routes and browser-only components; do not assume the current build produces deployable static HTML. See the [TanStack Start deployment docs](https://tanstack.com/start/latest/docs/framework/react/guide/hosting) and [SPA mode docs](https://tanstack.com/start/latest/docs/framework/react/guide/spa-mode).
+## Data and limitations
+
+Policy, resource, and context drafts are processed in the browser and are not submitted to an app API. The public static host still receives ordinary requests for application assets and may log IP addresses or requests; browser extensions and local device software are outside the application's control. The simulator does not cover every Kyverno behavior, so unsupported results must not be presented as a real cluster verdict.

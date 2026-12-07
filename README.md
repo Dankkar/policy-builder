@@ -1,6 +1,6 @@
 # Policy Builder
 
-A visual workspace for writing and exploring Kubernetes policies. The current implementation focuses on **Kyverno**, with YAML editing and a 3D cluster simulation. Evaluation is a simulation and may not cover every Kyverno feature; unsupported behavior is reported rather than treated as a pass.
+A static, browser-based workspace for writing and exploring Kubernetes policies. No cluster connection or kubeconfig is required. The current implementation focuses on **Kyverno**, with YAML editing and a 3D cluster simulation. Evaluation is a simulation and may not cover every Kyverno feature; unsupported behavior is reported rather than treated as a pass.
 
 ## Run locally
 
@@ -21,7 +21,7 @@ See the [product roadmap](docs/roadmap.md) for cluster navigation, workload icon
 
 ## Deployment
 
-The project currently uses TanStack Start with Nitro and a server entry. See [deployment](docs/deployment.md) for Vercel setup and static-hosting considerations.
+The production site is a static SPA. Policy evaluation runs in the browser without an application API or cluster connection. See [deployment](docs/deployment.md) for Vercel and other static hosts.
 
 ## License
 

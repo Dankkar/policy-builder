@@ -7,9 +7,9 @@ Policy Builder helps people understand how policies affect Kubernetes resources.
 ## What exists today
 
 - The application evaluates pasted Kyverno policy, resource and context YAML locally and renders simulated results.
-- The scene groups resources by namespace, colors them by outcome and lets users select resources. The current camera fits the scene but does not support zoom or pan.
+- The scene supports namespace/node grouping, filtering, zoom, pan and focus on a selected resource; larger groups can be aggregated.
 - Selecting a resource opens the resources editor at its matching YAML; the source of truth remains the YAML draft.
-- The project does not currently connect to a live cluster, model node placement, infer service icons, or provide a generic policy-engine plugin interface.
+- The project reads optional node placement and workload hints from pasted manifests. It does not connect to a live cluster or provide a generic policy-engine plugin interface.
 
 A simulated outcome is not an observed event or proof of a live cluster's state. Terms such as “flagged” below mean resources with simulated blocked, audited, warned, or unknown outcomes, not necessarily security alerts.
 
@@ -86,16 +86,9 @@ A simulated outcome is not an observed event or proof of a live cluster's state.
 
 **Acceptance:** Two distinct engines can be selected and tested through the same workspace, with explicit capability boundaries. An adapter failure cannot be shown as a successful policy evaluation.
 
-## Milestone 6 — Optional cluster integration
+## Product boundary — static browser app
 
-**Goal:** Explore real cluster snapshots only after the local workflow is reliable.
-
-- [ ] Evaluate opt-in import of sanitized Kubernetes manifests or a local snapshot first; specify exactly which resources and fields are needed.
-- [ ] Separately propose any live integration: authentication, minimal read-only access, threat model, redaction, retention, permission scope and a clear boundary between live state and simulation.
-- [ ] Do not upload credentials or cluster data to a hosted service by default. Keep offline/local mode supported.
-- [ ] If real policy reports are introduced, label observed reports and simulated results separately, including source and freshness.
-
-**Acceptance:** A reviewed design and privacy model exist before integration work; users can tell what data is read, where it goes and whether a result is simulated or observed.
+The product is a static, browser-based policy simulator. Direct cluster integration, kubeconfig handling, live agents and policy-report collection are out of scope. Users can paste or import manifests or sanitized snapshots as data, but the application must not connect to a cluster or require an application backend. Preserve a clear distinction between user-supplied manifests and simulation results.
 
 ## Suggested first contributions
 

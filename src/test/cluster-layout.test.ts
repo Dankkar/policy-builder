@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { layoutCluster } from "@/lib/kyverno/layout";
 import type { ResourceResult } from "@/lib/kyverno/types";
 
-const pod = (name: string, nodeName = ""): ResourceResult => ({ id: `Pod/default/${name}`, kind: "Pod", name, namespace: "default", nodeName, images: [], outcome: "passed", knownOutcome: "passed", unevaluated: 0, mutated: false, generated: [], results: [] });
+const pod = (name: string, nodeName = ""): ResourceResult => ({ id: `Pod/default/${name}`, kind: "Pod", name, namespace: "default", nodeName, images: [], outcome: "passed", knownOutcome: "passed", unevaluated: 0, viaTemplate: false, nodeMissing: false, mutated: false, generated: [], results: [] });
 
 describe("cluster grouping", () => {
   it("groups by provided node and separates unscheduled pods", () => {

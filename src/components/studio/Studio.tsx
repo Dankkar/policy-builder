@@ -76,7 +76,7 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
   const [revision, setRevision] = useState(0);
   const [tab, setTab] = useState<Source>("policy");
   const [selectedId, setSelectedId] = useState<string | null>(() => mostSevere(evaluation?.resources ?? []));
-  const [reveal, setReveal] = useState<{ resource: ResourceResult; request: number } | null>(null);
+  const [reveal, setReveal] = useState<{ resource: Pick<ResourceResult, "kind" | "name" | "namespace">; request: number } | null>(null);
   const [revealRule, setRevealRule] = useState<{ policy: string; rule: string; request: number } | null>(null);
   const [editorOpen, setEditorOpen] = useState(true);
   const [editorWidth, setEditorWidth] = useState(42);
@@ -406,8 +406,44 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
                       </p>
                     )}
                     <div className="flex items-center gap-2 text-xs text-muted-foreground"><WorkloadGlyph resource={selected} /><span>{workloadIcon(selected.labels ?? {}, selected.images).evidence}</span></div>
-                    {selected.kind === "Pod" && <p className="text-xs text-muted-foreground">Node: {selected.nodeName || (lang === "vi" ? "Chưa có / không được cung cấp" : "Unscheduled / not provided")}</p>}
-                    {!!selected.owners?.length && <p className="text-xs text-muted-foreground">Owner: {selected.owners.map((o) => `${o.kind}/${o.name}`).join(", ")}</p>}
+                    {selected.kind === "Pod" && (
+                      <p className="text-xs text-muted-foreground">
+                        Node:{" "}
+                        {selected.nodeName
+                          ? selected.nodeMissing
+                            ? `${selected.nodeName} (${lang === "vi" ? "không có trong input" : "not in input"})`
+                            : selected.nodeName
+                          : lang === "vi"
+                            ? "Chưa có / không được cung cấp"
+                            : "Unscheduled / not provided"}
+                      </p>
+                    )}
+                    {selected.viaTemplate && (
+                      <p className="text-xs text-muted-foreground">
+                        {lang === "vi" ? "Mẫu pod của controller — không phải pod đang chạy" : "Controller pod template — not a scheduled pod"}
+                      </p>
+                    )}
+                    {!!selected.owners?.length && (
+                      <p className="text-xs text-muted-foreground">
+                        Owner:{" "}
+                        {selected.owners.map((o, i) => (
+                          <span key={i}>
+                            {i > 0 ? ", " : ""}
+                            <button
+                              type="button"
+                              className="underline underline-offset-2 hover:text-primary"
+                              onClick={() => {
+                                setTab("resources");
+                                setEditorOpen(true);
+                                setReveal((p) => ({ resource: { kind: o.kind, name: o.name, namespace: selected.namespace }, request: (p?.request ?? 0) + 1 }));
+                              }}
+                            >
+                              {o.kind}/{o.name}
+                            </button>
+                          </span>
+                        ))}
+                      </p>
+                    )}
                     {selected.results.length === 0 && learn && (
                       <p className="text-xs text-muted-foreground">{t("noResults")}</p>
                     )}

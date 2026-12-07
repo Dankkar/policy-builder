@@ -27,7 +27,7 @@ export default function YamlEditor({
   onChange: (value: string) => void;
   onSave: () => void;
   label: string;
-  reveal?: { resource: ResourceResult; request: number } | null;
+  reveal?: { resource: Pick<ResourceResult, "kind" | "name" | "namespace">; request: number } | null;
   revealRule?: (RuleIdentity & { request: number }) | null;
 }) {
   const [view, setView] = useState<EditorView | null>(null);

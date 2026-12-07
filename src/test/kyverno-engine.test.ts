@@ -243,3 +243,52 @@ spec:
     expect(result.unevaluatedRules).toBe(0);
   });
 });
+
+describe("Node placement and templates", () => {
+  const withNode = `${SAMPLE_RESOURCES}
+---
+kind: Node
+metadata:
+  name: worker-1
+---
+kind: Pod
+metadata:
+  name: ghost
+  namespace: shop
+spec:
+  nodeName: gpu-9
+  containers:
+    - image: nginx:1.2
+---
+kind: Pod
+metadata:
+  name: landed
+  namespace: shop
+spec:
+  nodeName: worker-1
+  containers:
+    - image: nginx:1.2
+`;
+  const runWith = (resources: string): Evaluation => {
+    const out = runEngine({ policy: template("disallow-latest"), resources, context: SAMPLE_CONTEXT });
+    if (!out.ok) throw new Error(out.errors.map((e) => e.message.en).join("; "));
+    return out.evaluation;
+  };
+
+  it("marks controller pod templates so they are not shown as scheduled pods", () => {
+    const result = runWith(SAMPLE_RESOURCES);
+    const deployment = result.resources.find((r) => r.kind === "Deployment");
+    expect(deployment?.viaTemplate).toBe(true);
+    const pod = result.resources.find((r) => r.kind === "Pod");
+    expect(pod?.viaTemplate).toBe(false);
+  });
+
+  it("distinguishes a node absent from the input from a scheduled node", () => {
+    const result = runWith(withNode);
+    const ghost = result.resources.find((r) => r.name === "ghost");
+    expect(ghost?.nodeName).toBe("gpu-9");
+    expect(ghost?.nodeMissing).toBe(true);
+    const landed = result.resources.find((r) => r.name === "landed");
+    expect(landed?.nodeMissing).toBe(false);
+  });
+});

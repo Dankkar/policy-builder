@@ -45,7 +45,7 @@ try {
     await sleep(500);
   }
   assert.ok(ready, "Simulator and editor did not render");
-  assert.ok(await evaluate('document.body.innerText.includes("Search resources")'), "English expert view did not render");
+  assert.ok(await evaluate(`!!document.querySelector('[aria-label="Search resources"]')`), "English expert view did not render");
   await evaluate('document.querySelector(".cm-content").focus()');
   await call("Input.insertText", { text: "# static-smoke-test\n" });
   await sleep(200);

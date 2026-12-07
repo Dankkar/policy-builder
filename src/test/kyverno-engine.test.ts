@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeScore, runEngine } from "@/lib/kyverno/engine";
+import { computeScore, filterPolicyDocs, listPolicies, runEngine } from "@/lib/kyverno/engine";
 import { matchPattern } from "@/lib/kyverno/pattern";
 import { SAMPLE_CONTEXT, SAMPLE_RESOURCES, TEMPLATES } from "@/lib/kyverno/samples";
 import type { Evaluation } from "@/lib/kyverno/types";
@@ -114,6 +114,55 @@ describe("Kyverno engine", () => {
   it("reports YAML errors instead of results", () => {
     const out = runEngine({ policy: "kind: [oops", resources: SAMPLE_RESOURCES, context: SAMPLE_CONTEXT });
     expect(out.ok).toBe(false);
+  });
+
+  it("deselecting a policy document removes its findings after rerun", () => {
+    const two = `${template("disallow-latest")}
+---
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: extra-rule
+spec:
+  validationFailureAction: Enforce
+  rules:
+    - name: require-team
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+      validate:
+        message: team label required
+        pattern:
+          metadata:
+            labels:
+              team: "?*"
+`;
+    const both = run(two);
+    expect(both.policies.map((p) => p.name)).toContain("extra-rule");
+    const filteredYaml = filterPolicyDocs(two, new Set(["ClusterPolicy/extra-rule"]));
+    expect(listPolicies(two).map((p) => p.name)).toContain("extra-rule");
+    const filtered = run(filteredYaml);
+    expect(filtered.policies.map((p) => p.name)).not.toContain("extra-rule");
+    const cart = filtered.resources.find((r) => r.id === "Pod/shop/cart");
+    expect(cart?.results.some((r) => r.policy === "extra-rule")).toBe(false);
+  });
+
+  it("warns when two input documents share a resource identity", () => {
+    const dup = `${SAMPLE_RESOURCES}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: cart
+  namespace: shop
+spec:
+  containers:
+    - image: nginx:1.2
+`;
+    const out = runEngine({ policy: template("disallow-latest"), resources: dup, context: SAMPLE_CONTEXT });
+    if (!out.ok) throw new Error(out.errors.map((e) => e.message.en).join("; "));
+    expect(out.evaluation.warnings.some((w) => w.en.includes("Pod/shop/cart") && w.en.includes("2 times"))).toBe(true);
   });
 
   it("understands Kyverno pattern anchors and operators", () => {

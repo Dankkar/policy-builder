@@ -503,6 +503,50 @@ export function computeScore(resources: Pick<ResourceResult, "outcome">[]): Scor
   };
 }
 
+/** Drops disabled policy documents (by "kind/name") from a multi-document policy buffer, keeping order. */
+export function filterPolicyDocs(policy: string, disabled: ReadonlySet<string>): string {
+  if (!disabled.size) return policy;
+  const kept: string[] = [];
+  for (const doc of parseAllDocuments(policy)) {
+    const js: unknown = doc.toJS();
+    const key = isObj(js) ? `${kindOf(js)}/${nameOf(js)}` : "";
+    if (key && disabled.has(key)) continue;
+    kept.push(doc.toString());
+  }
+  return kept.join("---\n");
+}
+
+function policyUnitsForDoc(doc: Obj): { units: Unit[]; info: PolicyInfo } | null {
+  const kind = kindOf(doc);
+  const api = str(doc["apiVersion"]);
+  let mine: Unit[];
+  if ((kind === "ClusterPolicy" || kind === "Policy") && api.startsWith("kyverno.io/")) mine = unitsFromKyvernoV1(doc);
+  else if (CEL_KINDS.includes(kind)) mine = [unitFromCelPolicy(doc)];
+  else return null;
+  return {
+    units: mine,
+    info: {
+      name: nameOf(doc) || "policy",
+      kind,
+      rules: mine.length,
+      actions: [...new Set(mine.filter((u) => u.type === "validate" || u.type === "verifyImages").map((u) => u.action))],
+      types: [...new Set(mine.map((u) => u.type))],
+    },
+  };
+}
+
+/** Lists every supported policy document in a multi-document policy buffer, preserving order. */
+export function listPolicies(policyYaml: string): PolicyInfo[] {
+  const parsed = parseDocs(policyYaml, "policy");
+  if (parsed.errors.length) return [];
+  const infos: PolicyInfo[] = [];
+  for (const doc of parsed.docs) {
+    const entry = policyUnitsForDoc(doc);
+    if (entry) infos.push(entry.info);
+  }
+  return infos;
+}
+
 /** Applies every policy to every resource as if each resource were created now. */
 export function runEngine(input: EngineInput): EngineOutput {
   const policy = parseDocs(input.policy, "policy");
@@ -515,29 +559,19 @@ export function runEngine(input: EngineInput): EngineOutput {
   const infos: PolicyInfo[] = [];
   let unsupported = 0;
   for (const doc of policy.docs) {
-    const kind = kindOf(doc);
-    const api = str(doc["apiVersion"]);
-    let mine: Unit[];
-    if ((kind === "ClusterPolicy" || kind === "Policy") && api.startsWith("kyverno.io/")) mine = unitsFromKyvernoV1(doc);
-    else if (CEL_KINDS.includes(kind)) mine = [unitFromCelPolicy(doc)];
-    else {
+    const entry = policyUnitsForDoc(doc);
+    if (!entry) {
       unsupported += 1;
       warnings.push(
         l(
-          `Chưa mô phỏng được loại "${kind || "?"}" (${nameOf(doc) || "không tên"}).`,
-          `Kind "${kind || "?"}" (${nameOf(doc) || "unnamed"}) is not simulated yet.`,
+          `Chưa mô phỏng được loại "${kindOf(doc) || "?"}" (${nameOf(doc) || "không tên"}).`,
+          `Kind "${kindOf(doc) || "?"}" (${nameOf(doc) || "unnamed"}) is not simulated yet.`,
         ),
       );
       continue;
     }
-    units.push(...mine);
-    infos.push({
-      name: nameOf(doc) || "policy",
-      kind,
-      rules: mine.length,
-      actions: [...new Set(mine.filter((u) => u.type === "validate" || u.type === "verifyImages").map((u) => u.action))],
-      types: [...new Set(mine.map((u) => u.type))],
-    });
+    units.push(...entry.units);
+    infos.push(entry.info);
   }
   if (!errors.length && !infos.length)
     errors.push({
@@ -555,6 +589,23 @@ export function runEngine(input: EngineInput): EngineOutput {
       message: l("Chưa có tài nguyên nào để thử (cần kind và metadata.name).", "No resources to test (kind and metadata.name are required)."),
     });
   if (errors.length) return { ok: false, errors };
+
+  const seen = new Map<string, number>();
+  for (const o of objects) {
+    const kind = kindOf(o);
+    const ns = CLUSTER_SCOPED.has(kind) ? "" : str(dig(o, "metadata", "namespace"), "default");
+    const key = `${kind}/${ns}/${nameOf(o)}`;
+    seen.set(key, (seen.get(key) ?? 0) + 1);
+  }
+  for (const [key, n] of seen) {
+    if (n > 1)
+      warnings.push(
+        l(
+          `Tài nguyên "${key}" xuất hiện ${n} lần trong input; kết quả được gộp theo định danh này.`,
+          `Resource "${key}" appears ${n} times in the input; results are merged under this identity.`,
+        ),
+      );
+  }
 
   const env: Env = { nsLabels: {}, signed: context.docs.flatMap((d) => strings(d["signedImages"])) };
   for (const o of objects) {

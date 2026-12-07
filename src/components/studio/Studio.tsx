@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { makeT, type DictKey } from "@/lib/i18n";
 import { evaluateWithEngine } from "@/lib/engines";
+import { filterPolicyDocs, listPolicies } from "@/lib/kyverno/engine";
 import { SAMPLE_CONTEXT, SAMPLE_RESOURCES, TEMPLATES } from "@/lib/kyverno/samples";
 import type {
   EngineError,
@@ -89,6 +90,7 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
   const [fitRequest, setFitRequest] = useState(0);
   const [listLimit, setListLimit] = useState(100);
   const [template, setTemplate] = useState(TEMPLATES[0]?.id ?? "");
+  const [disabledPolicies, setDisabledPolicies] = useState<ReadonlySet<string>>(new Set());
   const latest = useRef(drafts);
   latest.current = drafts;
 
@@ -96,11 +98,11 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
     document.documentElement.lang = lang;
   }, [lang]);
 
-  const apply = (next: EngineInput) => {
-    const out = safeRun(next);
+  const applyWith = (next: EngineInput, disabled: ReadonlySet<string>): boolean => {
+    const out = safeRun({ ...next, policy: filterPolicyDocs(next.policy, disabled) });
     if (!out.ok) {
       setErrors(out.errors);
-      return;
+      return false;
     }
     setErrors([]);
     setApplied(next);
@@ -109,6 +111,14 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
     setSelectedId((prev) =>
       out.evaluation.resources.some((r) => r.id === prev) ? prev : mostSevere(out.evaluation.resources),
     );
+    return true;
+  };
+  const apply = (next: EngineInput) => applyWith(next, disabledPolicies);
+  const togglePolicy = (key: string) => {
+    const next = new Set(disabledPolicies);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    if (applyWith(latest.current, next)) setDisabledPolicies(next);
   };
 
   const selectResource = (id: string) => {
@@ -123,6 +133,7 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
   };
 
   const dirty = SOURCES.some((s) => drafts[s] !== applied[s]);
+  const allPolicies = useMemo(() => listPolicies(applied.policy), [applied.policy]);
   const resources = evaluation?.resources ?? [];
   const score = evaluation?.score;
   const selected = resources.find((r) => r.id === selectedId) ?? null;
@@ -218,8 +229,10 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
                     setTemplate(id);
                     setTab("policy");
                     const next = { ...latest.current, policy: tpl.yaml };
+                    const empty = new Set<string>();
                     setDrafts(next);
-                    apply(next);
+                    setDisabledPolicies(empty);
+                    applyWith(next, empty);
                   }}
                 >
                   <SelectTrigger aria-label={t("examples")} className="h-8 w-[220px] max-w-full text-xs">
@@ -320,6 +333,11 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
                   <p className="mt-1 text-xs font-medium text-audit-ink" data-testid="incomplete-note">
                     {t("incRun")}
                     {evaluation.unevaluatedRules > 0 ? ` (${evaluation.unevaluatedRules} ${t("incRules")})` : ""}
+                  </p>
+                )}
+                {dirty && evaluation && (
+                  <p className="mt-1 text-xs font-medium text-audit-ink" data-testid="stale-note">
+                    {t("staleRun")}
                   </p>
                 )}
               </div>
@@ -542,16 +560,28 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
             <section className="rounded-lg border bg-card p-3 text-xs">
               <p className="font-display text-sm font-semibold">{t("policies")}</p>
               <ul className="mt-1.5 space-y-1">
-                {evaluation.policies.map((p) => (
-                  <li key={`${p.kind}-${p.name}`} className="font-mono">
-                    {p.kind}/{p.name}
-                    <span className="font-sans text-muted-foreground">
-                      {" "}
-                      · {p.rules} {t("rulesWord")} · {p.types.map((x) => TYPE_LABEL[x].label).join(", ")}
-                      {p.actions.length ? ` · ${p.actions.map((a) => ACTION_LABEL[a]).join(", ")}` : ""}
-                    </span>
-                  </li>
-                ))}
+                {(allPolicies.length ? allPolicies : evaluation.policies).map((p) => {
+                  const key = `${p.kind}/${p.name}`;
+                  const off = disabledPolicies.has(key);
+                  return (
+                    <li key={key} className="font-mono">
+                      <label className="inline-flex items-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          checked={!off}
+                          onChange={() => togglePolicy(key)}
+                          aria-label={`${key} ${lang === "vi" ? "bật/tắt trong mô phỏng" : "toggle in simulation"}`}
+                        />
+                        <span className={off ? "text-muted-foreground line-through" : ""}>{key}</span>
+                      </label>
+                      <span className="font-sans text-muted-foreground">
+                        {" "}
+                        · {p.rules} {t("rulesWord")} · {p.types.map((x) => TYPE_LABEL[x].label).join(", ")}
+                        {p.actions.length ? ` · ${p.actions.map((a) => ACTION_LABEL[a]).join(", ")}` : ""}
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
               {evaluation.warnings.length > 0 && (
                 <>

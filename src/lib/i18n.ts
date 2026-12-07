@@ -72,6 +72,7 @@ export const DICT = {
   beforeYaml: l("Trước", "Before"),
   afterYaml: l("Sau (giả định)", "After (simulated)"),
   hypothetical: l("Tài nguyên bị chặn nên đối tượng sau chỉ là giả định, không được tạo trong cluster.", "The resource is blocked, so the after object is hypothetical and would never be created."),
+  staleRun: l("Kết quả đang hiển thị từ lần lưu trước — input đã thay đổi.", "Showing results from the last saved run — the input has changed."),
 } as const;
 
 export type DictKey = keyof typeof DICT;

@@ -38,6 +38,19 @@ try {
     if (result.exceptionDetails) throw new Error(result.exceptionDetails.text);
     return result.result.value;
   };
+  const reloadAndWait = async () => {
+    await evaluate("window.__smokePreReload = true");
+    await call("Page.reload", { ignoreCache: true });
+    let reloaded = false;
+    for (let i = 0; i < 60; i++) {
+      try {
+        reloaded = await evaluate('!window.__smokePreReload && !!document.querySelector("[data-testid=score-value]") && !!document.querySelector(".cm-content") && !!document.querySelector("main")');
+      } catch { /* reloading */ }
+      if (reloaded) break;
+      await sleep(500);
+    }
+    assert.ok(reloaded, "Simulator and editor did not render after reload");
+  };
   await call("Runtime.enable");
   await call("Network.enable");
   await call("Page.enable");
@@ -84,11 +97,35 @@ try {
   await evaluate(`Array.from(document.querySelectorAll('button')).find((b) => b.textContent.trim() === 'Tiếng Việt').click()`);
   await sleep(300);
   assert.ok(await evaluate(`!!document.querySelector('[aria-label="Tìm tài nguyên"]')`), "Language switch did not update search label");
+  await evaluate(`Array.from(document.querySelectorAll('button')).find((b) => b.textContent.trim() === 'English').click()`);
+  await sleep(300);
+  // Invalid YAML must surface an actionable error with a line, not a silent pass.
+  await evaluate('document.querySelector(".cm-content").focus()');
+  await call("Input.insertText", { text: "\nkind: [" });
+  await sleep(200);
+  await evaluate(`Array.from(document.querySelectorAll('button')).find((b) => b.textContent.trim() === 'Save & run').click()`);
+  await sleep(500);
+  assert.ok(await evaluate(`!!document.querySelector('[role=alert]')`), "Invalid YAML did not show an error alert");
+  assert.ok(await evaluate(`document.querySelector('[role=alert]').innerText.includes('line')`), "Error alert did not identify a line");
+  await reloadAndWait();
+  // Empty result state must be explicit.
+  await evaluate(`(() => { const input = document.querySelector('[aria-label="Search resources"]'); const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set; setter.call(input, "zzz-no-match"); input.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+  await sleep(300);
+  assert.ok(await evaluate(`document.body.innerText.includes('No resources match')`), "Empty filter state was not shown");
+  await evaluate(`(() => { const input = document.querySelector('[aria-label="Search resources"]'); const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set; setter.call(input, ""); input.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+  // List rows must be keyboard-operable buttons.
+  assert.ok(await evaluate(`document.querySelectorAll('[data-testid="resource-list"] button').length > 0`), "Resource rows are not keyboard-focusable buttons");
+  // Narrow viewport: layout must stack and stay usable.
+  await call("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await reloadAndWait();
+  assert.ok(await evaluate(`getComputedStyle(document.querySelector('main')).gridTemplateColumns.split(' ').filter(Boolean).length === 1`), "Layout did not stack to one column on a narrow viewport");
+  assert.ok(await evaluate(`!!document.querySelector('[aria-label="Search resources"]')`), "Search was not usable on a narrow viewport");
+  await call("Emulation.clearDeviceMetricsOverride");
   await sleep(500);
   assert.deepEqual(external, [], `Unexpected external requests: ${external.join(", ")}`);
   const leaks = requests.filter((r) => r.url.includes(MARKER) || r.postData.includes(MARKER));
   assert.deepEqual(leaks, [], `Workspace marker was transmitted in requests: ${leaks.map((r) => r.url).join(", ")}`);
-  console.log("Static app rendered, accepted YAML input, ran the simulation, preserved the draft, and no request to any origin carried workspace data during this smoke test.");
+  console.log("Static app rendered, accepted YAML input, ran the simulation, preserved the draft, reported invalid YAML with a line, showed empty and narrow-viewport states, and no request to any origin carried workspace data during this smoke test.");
   ws.close();
 } finally {
   chrome.kill("SIGTERM");

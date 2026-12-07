@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="public/logo.png" alt="Policy Builder" width="320">
+</p>
+
 # Policy Builder
 
 A static, browser-based workspace for writing and exploring Kubernetes policies. No cluster connection or kubeconfig is required. The current implementation focuses on **Kyverno**, with YAML editing and a 3D cluster simulation. Evaluation is a simulation and may not cover every Kyverno feature; unsupported behavior is reported rather than treated as a pass.

@@ -9,6 +9,7 @@ import { evaluateWithEngine } from "@/lib/engines";
 import { filterPolicyDocs, listPolicies } from "@/lib/kyverno/engine";
 import { mergeIntoBuffer, reviewImport, type ImportedFile, type ReviewItem } from "@/lib/import";
 import { parseWorkspace, serializeWorkspace } from "@/lib/workspace-file";
+import { checkInputSize, RunCoordinator } from "@/lib/run-coordinator";
 import { SAMPLE_CONTEXT, SAMPLE_RESOURCES, TEMPLATES } from "@/lib/kyverno/samples";
 import type {
   EngineError,
@@ -160,8 +161,16 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
     document.documentElement.lang = lang;
   }, [lang]);
 
+  const runs = useRef(new RunCoordinator());
   const applyWith = (next: EngineInput, disabled: ReadonlySet<string>): boolean => {
+    const runId = runs.current.begin();
+    const tooBig = checkInputSize(next);
+    if (tooBig) {
+      setErrors([{ source: "policy", message: tooBig }]);
+      return false;
+    }
     const out = safeRun({ ...next, policy: filterPolicyDocs(next.policy, disabled) });
+    if (!runs.current.isCurrent(runId)) return false;
     if (!out.ok) {
       setErrors(out.errors);
       return false;

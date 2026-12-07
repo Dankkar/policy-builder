@@ -1,5 +1,6 @@
 import { ClientOnly } from "@tanstack/react-router";
-import { Play } from "lucide-react";
+import { Play, PanelLeftClose, PanelLeftOpen, Database, Server, Globe, BarChart3, Boxes, RotateCcw } from "lucide-react";
+import { workloadIcon } from "@/lib/kyverno/workload-icon";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -76,6 +77,16 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
   const [tab, setTab] = useState<Source>("policy");
   const [selectedId, setSelectedId] = useState<string | null>(() => mostSevere(evaluation?.resources ?? []));
   const [reveal, setReveal] = useState<{ resource: ResourceResult; request: number } | null>(null);
+  const [editorOpen, setEditorOpen] = useState(true);
+  const [editorWidth, setEditorWidth] = useState(42);
+  const [query, setQuery] = useState("");
+  const [groupBy, setGroupBy] = useState<"namespace" | "node">("namespace");
+  const [group, setGroup] = useState("");
+  const [outcomeFilter, setOutcomeFilter] = useState("all");
+  const [kindFilter, setKindFilter] = useState("all");
+  const [focusRequest, setFocusRequest] = useState(0);
+  const [fitRequest, setFitRequest] = useState(0);
+  const [listLimit, setListLimit] = useState(100);
   const [template, setTemplate] = useState(TEMPLATES[0]?.id ?? "");
   const latest = useRef(drafts);
   latest.current = drafts;
@@ -104,6 +115,8 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
     const resource = evaluation?.resources.find((item) => item.id === id);
     if (resource) {
       setTab("resources");
+      setEditorOpen(true);
+      setFocusRequest((v) => v + 1);
       setReveal((previous) => ({ resource, request: (previous?.request ?? 0) + 1 }));
     }
   };
@@ -112,10 +125,21 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
   const resources = evaluation?.resources ?? [];
   const score = evaluation?.score;
   const selected = resources.find((r) => r.id === selectedId) ?? null;
-  const sorted = useMemo(
-    () => [...resources].sort((a, b) => OUTCOMES.indexOf(a.outcome) - OUTCOMES.indexOf(b.outcome)),
-    [resources],
-  );
+  const groupOf = (r: ResourceResult) => groupBy === "node"
+    ? (r.kind === "Pod" ? r.nodeName || "__unscheduled__" : "__nonpod__")
+    : (r.kind === "Namespace" ? r.name : r.namespace || "__cluster__");
+  const groupLabel = (name: string) => name === "__unscheduled__" ? (lang === "vi" ? "Chưa có node" : "No node")
+    : name === "__nonpod__" ? (lang === "vi" ? "Tài nguyên khác" : "Other resources")
+    : name === "__cluster__" ? (lang === "vi" ? "Cấp cluster" : "Cluster-scoped") : name;
+  const groups = useMemo(() => [...new Set(resources.map(groupOf))].sort(), [resources, groupBy]);
+  const kinds = useMemo(() => [...new Set(resources.map((r) => r.kind))].sort(), [resources]);
+  const filtered = useMemo(() => resources.filter((r) => {
+    const matchesText = `${r.kind} ${r.name} ${r.namespace} ${r.nodeName ?? ""} ${r.images.join(" ")}`.toLowerCase().includes(query.toLowerCase());
+    const matchesOutcome = outcomeFilter === "all" || (outcomeFilter === "flagged"
+      ? ["blocked", "audited", "warned", "unknown"].includes(r.outcome) : r.outcome === outcomeFilter);
+    return matchesText && matchesOutcome && (kindFilter === "all" || r.kind === kindFilter) && (!group || groupOf(r) === group);
+  }), [resources, query, outcomeFilter, kindFilter, group, groupBy]);
+  const sorted = useMemo(() => [...filtered].sort((a, b) => OUTCOMES.indexOf(a.outcome) - OUTCOMES.indexOf(b.outcome)), [filtered]);
   const outcomeLabels = useMemo(
     () => Object.fromEntries(OUTCOMES.map((o) => [o, t(OUTCOME_META[o].label)])) as Record<Outcome, string>,
     [t],
@@ -152,9 +176,20 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
         </div>
       </header>
 
-      <main className="mx-auto grid max-w-[1700px] gap-4 px-4 py-4 lg:grid-cols-2">
+      <main style={{ "--editor-width": editorOpen ? `${editorWidth}%` : "3.5rem" } as React.CSSProperties} className="mx-auto grid max-w-[1900px] gap-4 px-4 py-4 lg:grid-cols-[var(--editor-width)_minmax(0,1fr)]">
         {/* ---------- editor ---------- */}
         <div className="min-w-0 space-y-3 lg:sticky lg:top-4 lg:self-start">
+          <div className="flex items-center gap-2 rounded-lg border bg-card p-2">
+            <Button variant="ghost" size="sm" onClick={() => setEditorOpen((open) => !open)} aria-expanded={editorOpen} aria-controls="editor-content" aria-label={editorOpen ? (lang === "vi" ? "Thu gọn editor" : "Collapse editor") : (lang === "vi" ? "Mở editor" : "Open editor")}>
+              {editorOpen ? <PanelLeftClose /> : <PanelLeftOpen />}
+            </Button>
+            {editorOpen && <label className="hidden min-w-0 flex-1 items-center gap-2 text-xs text-muted-foreground lg:flex">
+              <span>{lang === "vi" ? "Độ rộng" : "Width"}</span>
+              <input aria-label={lang === "vi" ? "Độ rộng editor" : "Editor width"} type="range" min="25" max="60" value={editorWidth} onChange={(e) => setEditorWidth(Number(e.target.value))} className="w-full" />
+              <button type="button" className="underline" onClick={() => setEditorWidth(42)}>Reset</button>
+            </label>}
+          </div>
+          <div id="editor-content" className={editorOpen ? "space-y-3" : "hidden"}>
           {learn && (
             <div className="rounded-lg border border-primary/25 bg-accent p-3">
               <p className="font-display text-sm font-semibold text-accent-foreground">{t("howTitle")}</p>
@@ -239,6 +274,7 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
               </div>
             )}
           </section>
+          </div>
         </div>
 
         {/* ---------- cluster ---------- */}
@@ -279,7 +315,17 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
             </div>
           </section>
 
-          <Panel title={t("cluster")} actions={<p className="hidden text-[11px] text-muted-foreground sm:block">{t("dragHint")}</p>}>
+          <Panel title={t("cluster")} actions={<Button variant="outline" size="sm" onClick={() => setFitRequest((v) => v + 1)}><RotateCcw /> {lang === "vi" ? "Tổng quan" : "Fit view"}</Button>}>
+            <div className="flex flex-wrap items-center gap-2 border-b p-3 text-xs">
+              <input className="h-9 min-w-[180px] flex-1 rounded-md border bg-background px-3" value={query} onChange={(e) => { setQuery(e.target.value); setListLimit(100); }} placeholder={lang === "vi" ? "Tìm tên, namespace, node, image..." : "Search name, namespace, node, image..."} aria-label={lang === "vi" ? "Tìm tài nguyên" : "Search resources"} />
+              <select aria-label={lang === "vi" ? "Nhóm theo" : "Group by"} className="h-9 rounded-md border bg-background px-2" value={groupBy} onChange={(e) => { setGroupBy(e.target.value as "namespace" | "node"); setGroup(""); }}><option value="namespace">Namespace</option><option value="node">Node</option></select>
+              <select aria-label={lang === "vi" ? "Lọc nhóm" : "Filter group"} className="h-9 max-w-[160px] rounded-md border bg-background px-2" value={group} onChange={(e) => { setGroup(e.target.value); setListLimit(100); }}><option value="">{lang === "vi" ? "Tất cả nhóm" : "All groups"}</option>{groups.map((g) => <option key={g || "cluster"} value={g}>{groupLabel(g)}</option>)}</select>
+              <select aria-label={lang === "vi" ? "Lọc loại" : "Filter kind"} className="h-9 rounded-md border bg-background px-2" value={kindFilter} onChange={(e) => setKindFilter(e.target.value)}><option value="all">{lang === "vi" ? "Mọi loại" : "All kinds"}</option>{kinds.map((kind) => <option key={kind} value={kind}>{kind}</option>)}</select>
+              <select aria-label={lang === "vi" ? "Lọc trạng thái" : "Filter outcome"} className="h-9 rounded-md border bg-background px-2" value={outcomeFilter} onChange={(e) => setOutcomeFilter(e.target.value)}><option value="all">{lang === "vi" ? "Mọi trạng thái" : "All outcomes"}</option><option value="flagged">{lang === "vi" ? "Cần chú ý" : "Flagged"}</option>{OUTCOMES.map((o) => <option key={o} value={o}>{t(OUTCOME_META[o].label)}</option>)}</select>
+              <span className="text-muted-foreground">{filtered.length}/{resources.length}</span>
+              {(query || group || kindFilter !== "all" || outcomeFilter !== "all") && <button className="underline" onClick={() => { setQuery(""); setGroup(""); setKindFilter("all"); setOutcomeFilter("all"); }}>{lang === "vi" ? "Xóa lọc" : "Clear"}</button>}
+            </div>
+            {filtered.length > 200 && <p className="border-b px-3 py-2 text-xs text-muted-foreground">{lang === "vi" ? "Đang gom nhóm để giữ hiệu năng. Bấm nhóm để xem chi tiết." : "Grouped for performance. Select a group to see details."}</p>}
             <div className="relative h-[320px] bg-scene sm:h-[440px]">
               <ClientOnly fallback={null}>
                 <Suspense
@@ -290,7 +336,11 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
                   }
                 >
                   <ClusterScene
-                    resources={resources}
+                    resources={filtered}
+                    groupBy={groupBy}
+                    focusRequest={focusRequest}
+                    fitRequest={fitRequest}
+                    onGroupSelect={(name) => { setGroup(name); setListLimit(100); }}
                     revision={revision}
                     selectedId={selectedId}
                     onSelect={selectResource}
@@ -337,6 +387,9 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
                       </span>
                     </div>
                     <p className="text-sm">{t(OUTCOME_META[selected.outcome].exp)}</p>
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground"><WorkloadGlyph resource={selected} /><span>{workloadIcon(selected.labels ?? {}, selected.images).evidence}</span></div>
+                    {selected.kind === "Pod" && <p className="text-xs text-muted-foreground">Node: {selected.nodeName || (lang === "vi" ? "Chưa có / không được cung cấp" : "Unscheduled / not provided")}</p>}
+                    {!!selected.owners?.length && <p className="text-xs text-muted-foreground">Owner: {selected.owners.map((o) => `${o.kind}/${o.name}`).join(", ")}</p>}
                     {selected.results.length === 0 && learn && (
                       <p className="text-xs text-muted-foreground">{t("noResults")}</p>
                     )}
@@ -370,9 +423,9 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
               </div>
             </Panel>
 
-            <Panel title={`${t("allResources")} (${resources.length})`}>
+            <Panel title={`${t("allResources")} (${filtered.length}/${resources.length})`}>
               <ul className="max-h-[420px] divide-y overflow-auto" data-testid="resource-list">
-                {sorted.map((r) => (
+                {sorted.slice(0, listLimit).map((r) => (
                   <li key={r.id}>
                     <button
                       type="button"
@@ -385,11 +438,12 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
                     >
                       <span className={cn("size-2.5 rounded-xs", OUTCOME_META[r.outcome].dot)} aria-hidden />
                       <span className="min-w-0">
-                        <span className="block truncate font-mono text-xs">
+                        <span className="flex items-center gap-1.5 truncate font-mono text-xs">
+                          <WorkloadGlyph resource={r} />
                           {r.namespace ? `${r.namespace}/` : ""}
                           {r.name}
                         </span>
-                        <span className="block text-[11px] text-muted-foreground">{r.kind}</span>
+                        <span className="block text-[11px] text-muted-foreground">{r.kind}{r.kind === "Pod" ? ` · ${r.nodeName || (lang === "vi" ? "Chưa có node" : "No node")}` : ""} · {workloadIcon(r.labels ?? {}, r.images).evidence}</span>
                       </span>
                       <span className={cn("shrink-0 text-[11px] font-medium", OUTCOME_META[r.outcome].text)}>
                         {t(OUTCOME_META[r.outcome].label)}
@@ -398,6 +452,7 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
                   </li>
                 ))}
               </ul>
+              {sorted.length > listLimit && <button className="w-full border-t p-2 text-xs underline" onClick={() => setListLimit((v) => v + 100)}>{lang === "vi" ? "Xem thêm" : "Show more"} ({listLimit}/{sorted.length})</button>}
             </Panel>
           </div>
 
@@ -432,4 +487,11 @@ export function Studio({ lang, mode, onLang, onMode }: Props) {
       </main>
     </div>
   );
+}
+
+function WorkloadGlyph({ resource }: { resource: ResourceResult }) {
+  const identity = workloadIcon(resource.labels ?? {}, resource.images);
+  const icons = { postgresql: Database, redis: Server, nginx: Globe, grafana: BarChart3, generic: Boxes };
+  const Icon = icons[identity.icon];
+  return <Icon className="size-4 shrink-0" aria-label={identity.icon} />;
 }

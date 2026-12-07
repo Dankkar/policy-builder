@@ -34,6 +34,9 @@ export interface ResourceResult {
   generated: GenItem[];
   results: RuleResult[];
   images: string[];
+  nodeName?: string;
+  labels?: Record<string, string>;
+  owners?: { kind: string; name: string }[];
 }
 
 export interface PolicyInfo {

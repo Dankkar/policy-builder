@@ -32,10 +32,12 @@ export interface ClusterLayout {
 }
 
 /** One platform per namespace, resources on a grid; pure so the scene only draws it. */
-export function layoutCluster(resources: ResourceResult[]): ClusterLayout {
+export function layoutCluster(resources: ResourceResult[], groupBy: "namespace" | "node" = "namespace"): ClusterLayout {
   const groups = new Map<string, ResourceResult[]>();
   for (const r of resources) {
-    const home = r.kind === "Namespace" ? r.name : r.namespace;
+    const home = groupBy === "node"
+      ? (r.kind === "Pod" ? r.nodeName || "__unscheduled__" : "__nonpod__")
+      : (r.kind === "Namespace" ? r.name : r.namespace || "__cluster__");
     const group = groups.get(home) ?? [];
     group.push(r);
     groups.set(home, group);

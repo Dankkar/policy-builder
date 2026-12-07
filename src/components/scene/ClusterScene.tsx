@@ -11,6 +11,7 @@ import {
   type RefObject,
 } from "react";
 import * as THREE from "three";
+import { workloadIcon } from "@/lib/kyverno/workload-icon";
 import { layoutCluster, PLATFORM_H, type ClusterLayout, type Slot } from "@/lib/kyverno/layout";
 import type { Outcome, ResourceResult } from "@/lib/kyverno/types";
 
@@ -53,6 +54,10 @@ export interface ClusterSceneProps {
   revision: number;
   selectedId: string | null;
   onSelect: (id: string) => void;
+  groupBy: "namespace" | "node";
+  focusRequest: number;
+  fitRequest: number;
+  onGroupSelect: (group: string) => void;
   labels: { outcome: Record<Outcome, string>; clusterScoped: string };
 }
 
@@ -206,43 +211,55 @@ function Item({
   );
 }
 
-function Rig({ layout }: { layout: ClusterLayout }) {
+function Rig({ layout, selectedId, focusRequest, fitRequest }: {
+  layout: ClusterLayout; selectedId: string | null; focusRequest: number; fitRequest: number;
+}) {
   const { camera, size } = useThree();
   const controls = useRef<React.ComponentRef<typeof OrbitControls>>(null);
-  const cx = (layout.minX + layout.maxX) / 2;
-  const cz = (layout.minZ + layout.maxZ) / 2;
-  const spanX = layout.maxX - layout.minX;
-  const spanZ = layout.maxZ - layout.minZ;
-  useEffect(() => {
+  const initialized = useRef(false);
+  const target = useRef<THREE.Vector3 | null>(null);
+  const fit = () => {
+    const cx = (layout.minX + layout.maxX) / 2;
+    const cz = (layout.minZ + layout.maxZ) / 2;
+    const spanX = layout.maxX - layout.minX;
+    const spanZ = layout.maxZ - layout.minZ;
     camera.position.set(cx + 2.5, 10, cz + 12);
     controls.current?.target.set(cx, 0.6, cz);
     controls.current?.update();
     if (camera instanceof THREE.OrthographicCamera) {
-      camera.zoom = Math.min(
-        size.width / (spanX + 0.25 * spanZ + 2),
-        size.height / (0.13 * spanX + 0.62 * spanZ + 4.5),
-      );
+      camera.zoom = Math.min(size.width / (spanX + 0.25 * spanZ + 2), size.height / (0.13 * spanX + 0.62 * spanZ + 4.5));
       camera.updateProjectionMatrix();
     }
-  }, [camera, size, cx, cz, spanX, spanZ]);
-  return (
-    <OrbitControls
-      ref={controls}
-      enableZoom={false}
-      enablePan={false}
-      minPolarAngle={0.5}
-      maxPolarAngle={1.35}
-      minAzimuthAngle={-0.6}
-      maxAzimuthAngle={1.1}
-    />
-  );
+    target.current = null;
+  };
+  useEffect(() => {
+    if (!initialized.current && size.width && size.height) { initialized.current = true; fit(); }
+  });
+  useEffect(() => { if (fitRequest > 0) fit(); }, [fitRequest]);
+  useEffect(() => {
+    if (!focusRequest || !selectedId) return;
+    const slot = layout.platforms.flatMap((p) => p.slots).find((s) => s.id === selectedId);
+    if (slot) target.current = new THREE.Vector3(slot.x, 0.6, slot.z);
+  }, [focusRequest]);
+  useFrame((_, delta) => {
+    if (!target.current || !controls.current) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const k = reduced ? 1 : 1 - Math.exp(-7 * Math.min(delta, 0.1));
+    const offset = target.current.clone().sub(controls.current.target).multiplyScalar(k);
+    controls.current.target.add(offset);
+    camera.position.add(offset);
+    controls.current.update();
+    if (controls.current.target.distanceTo(target.current) < 0.01) target.current = null;
+  });
+  return <OrbitControls ref={controls} enableZoom enablePan enableDamping dampingFactor={0.12}
+    minZoom={2} maxZoom={250} minPolarAngle={0.5} maxPolarAngle={1.35} />;
 }
 
-const NS_TAGS = 8;
+const NS_TAGS = 40;
 const GEN_TAGS = 10;
 
-function World({ resources, revision, selectedId, onSelect, labels }: ClusterSceneProps) {
-  const layout = useMemo(() => layoutCluster(resources), [resources]);
+function World({ resources, revision, selectedId, onSelect, labels, groupBy, focusRequest, fitRequest, onGroupSelect }: ClusterSceneProps) {
+  const layout = useMemo(() => layoutCluster(resources, groupBy), [resources, groupBy]);
   const byId = useMemo(() => new Map(resources.map((r) => [r.id, r])), [resources]);
   const [hoverId, setHoverId] = useState<string | null>(null);
   const reduced = useMemo(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches, []);
@@ -277,7 +294,7 @@ function World({ resources, revision, selectedId, onSelect, labels }: ClusterSce
     const lift = res.outcome === "blocked" ? 1.25 : 0;
     return {
       position: [slot.x, PLATFORM_H + lift + 1.45, slot.z] as Vec3,
-      text: `${res.kind} · ${res.name} · ${labels.outcome[res.outcome]}`,
+      text: `${workloadIcon(res.labels ?? {}, res.images).icon} · ${res.kind} · ${res.name} · ${labels.outcome[res.outcome]}`,
     };
   };
   const selectedTag = tagFor(selectedId);
@@ -287,7 +304,7 @@ function World({ resources, revision, selectedId, onSelect, labels }: ClusterSce
 
   return (
     <>
-      <Rig layout={layout} />
+      <Rig layout={layout} selectedId={selectedId} focusRequest={focusRequest} fitRequest={fitRequest} />
       <ambientLight intensity={1.5} />
       <directionalLight position={[6, 12, 8]} intensity={1.6} />
       <Grid
@@ -323,7 +340,7 @@ function World({ resources, revision, selectedId, onSelect, labels }: ClusterSce
         const p = layout.platforms[i];
         return (
           <Tag key={i} position={p ? [p.x, 0.1, p.z + p.d / 2 + 0.55] : [0, 0, 0]} hidden={!p} strong>
-            {p ? (p.name === "" ? labels.clusterScoped : p.name) : ""}
+            {p ? `${p.name === "__cluster__" ? labels.clusterScoped : p.name === "__unscheduled__" ? "No node" : p.name === "__nonpod__" ? "Other" : p.name} · ${p.slots.length}` : ""}
           </Tag>
         );
       })}
@@ -336,7 +353,17 @@ function World({ resources, revision, selectedId, onSelect, labels }: ClusterSce
         );
       })}
 
-      {slots.map((slot) => {
+      {resources.length > 200 ? layout.platforms.map((p) => {
+        const flagged = p.slots.filter((slot) => {
+          const outcome = byId.get(slot.id)?.outcome;
+          return outcome === "blocked" || outcome === "audited" || outcome === "warned" || outcome === "unknown";
+        }).length;
+        return <mesh key={`aggregate-${p.name}`} position={[p.x, PLATFORM_H + 0.45, p.z]} onClick={(e) => { e.stopPropagation(); onGroupSelect(p.name); }}>
+          <boxGeometry args={[Math.max(1, p.w - 0.4), 0.8, Math.max(1, p.d - 0.4)]} />
+          <meshStandardMaterial color={flagged ? C.audit : C.allow} transparent opacity={0.7} />
+          <Edges color={C.ink} />
+        </mesh>;
+      }) : slots.map((slot) => {
         const res = byId.get(slot.id);
         return res ? (
           <Item
@@ -351,6 +378,14 @@ function World({ resources, revision, selectedId, onSelect, labels }: ClusterSce
             onHover={setHoverId}
           />
         ) : null;
+      })}
+
+      {slots.length <= 40 && slots.map((slot) => {
+        const res = byId.get(slot.id);
+        if (!res || res.kind !== "Pod") return null;
+        const icon = workloadIcon(res.labels ?? {}, res.images).icon;
+        const glyph = { postgresql: "◉", redis: "◆", nginx: "◈", grafana: "▥", generic: "□" }[icon];
+        return <Tag key={`icon-${slot.id}`} position={[slot.x, PLATFORM_H + (res.outcome === "blocked" ? 1.25 : 0) + 0.6, slot.z]}>{glyph}</Tag>;
       })}
 
       <mesh ref={scan} position={[0, 1.4, cz]} visible={false}>

@@ -595,6 +595,9 @@ export function runEngine(input: EngineInput): EngineOutput {
       generated,
       results,
       images: imagesOf(original),
+      nodeName: kind === "Pod" ? str(dig(original, "spec", "nodeName")) : "",
+      labels: labelsOf(original),
+      owners: list(dig(original, "metadata", "ownerReferences")).filter(isObj).map((owner) => ({ kind: str(owner["kind"]), name: str(owner["name"]) })),
     };
   });
 

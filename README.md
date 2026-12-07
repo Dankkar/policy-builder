@@ -15,6 +15,10 @@ bun run dev
 
 Use `bun run lint`, `bun run test`, and `bun run build` to validate changes. See [contributing](CONTRIBUTING.md) for the pull request workflow and [policy engines](docs/policy-engines.md) for the proposed path to supporting other policy technologies.
 
+## Roadmap
+
+See the [product roadmap](docs/roadmap.md) for cluster navigation, workload icons, policy engines and future integrations.
+
 ## Deployment
 
 The project currently uses TanStack Start with Nitro and a server entry. See [deployment](docs/deployment.md) for Vercel setup and static-hosting considerations.

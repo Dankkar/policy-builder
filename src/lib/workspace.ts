@@ -144,6 +144,37 @@ export function addWorkspaceFile(entries: readonly WorkspaceEntry[], entry: Work
   return [...entries, { ...entry }];
 }
 
+export function insertExamplePolicy(
+  entries: readonly WorkspaceEntry[],
+  template: { id: string; yaml: string },
+): { entries: WorkspaceEntry[]; path: string; added: boolean } {
+  const exactMatch = entries.find(
+    (entry) => entry.role === "policy" && entry.content.trim() === template.yaml.trim(),
+  );
+  if (exactMatch) {
+    const next = exactMatch.enabled
+      ? [...entries]
+      : entries.map((entry) => (entry.path === exactMatch.path ? { ...entry, enabled: true } : entry));
+    return { entries: next, path: exactMatch.path, added: false };
+  }
+
+  const used = new Set(entries.map((entry) => entry.path));
+  let path = `examples/${template.id}.yaml`;
+  let n = 2;
+  while (used.has(path)) {
+    path = `examples/${template.id}-${n}.yaml`;
+    n += 1;
+  }
+
+  const next = addWorkspaceFile(entries, {
+    path,
+    role: "policy",
+    content: template.yaml,
+    enabled: true,
+  });
+  return { entries: next, path, added: true };
+}
+
 export function updateWorkspaceFileContent(
   entries: readonly WorkspaceEntry[],
   path: string,

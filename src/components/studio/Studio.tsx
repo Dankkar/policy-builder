@@ -1,10 +1,9 @@
 import { ClientOnly } from "@tanstack/react-router";
-import { Play, PanelLeft, PanelLeftClose, PanelLeftOpen, Database, Server, Globe, BarChart3, Boxes, RotateCcw, FolderOpen, Download, Upload, ChevronDown, FileCode2, FilePlus2, Search, ShieldCheck } from "lucide-react";
+import { Check, Play, PanelLeft, PanelLeftClose, PanelLeftOpen, Database, Server, Globe, BarChart3, Boxes, RotateCcw, FolderOpen, Download, Upload, ChevronDown, FileCode2, FilePlus2, Search, ShieldCheck } from "lucide-react";
 import { workloadIcon } from "@/lib/kyverno/workload-icon";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { makeT, type DictKey } from "@/lib/i18n";
 import { evaluateWithEngine } from "@/lib/engines";
 import { filterPolicyDocs, listPolicies } from "@/lib/kyverno/engine";
@@ -18,6 +17,7 @@ import {
   deleteWorkspaceFile,
   findFileForResource,
   findFileForRule,
+  insertExamplePolicy,
   isWorkspaceDirty,
   mapLineToFile,
   nextUntitledPath,
@@ -119,7 +119,6 @@ export function Studio({ lang, onLang }: Props) {
   const [focusRequest, setFocusRequest] = useState(0);
   const [fitRequest, setFitRequest] = useState(0);
   const [listLimit, setListLimit] = useState(100);
-  const [template, setTemplate] = useState(TEMPLATES[0]?.id ?? "");
   const [disabledPolicies, setDisabledPolicies] = useState<ReadonlySet<string>>(new Set());
   const [review, setReview] = useState<ReviewItem[] | null>(null);
   const [reviewChecked, setReviewChecked] = useState<ReadonlySet<string>>(new Set());
@@ -271,9 +270,17 @@ export function Studio({ lang, onLang }: Props) {
     setDisabledPolicies(empty);
     setExplorerOpen(true);
     setReview(null);
-    setTemplate(TEMPLATES[0]?.id ?? "");
     setTab("policy");
     applyFiles(next, empty);
+  };
+
+  const addExample = (tpl: { id: string; yaml: string }) => {
+    const res = insertExamplePolicy(latestFiles.current, tpl);
+    setFiles(res.entries);
+    setTab("policy");
+    setActivePaths((prev) => ({ ...prev, policy: res.path }));
+    setExplorerOpen(true);
+    applyFiles(res.entries, disabledPolicies);
   };
 
   const addFileInTab = () => {
@@ -527,36 +534,39 @@ export function Studio({ lang, onLang }: Props) {
                   />
                 )}
                 <div className="ml-auto flex min-w-0 flex-wrap items-center gap-2">
-                  <Select
-                    value={template}
-                    onValueChange={(id) => {
-                      const tpl = TEMPLATES.find((x) => x.id === id);
-                      if (!tpl) return;
-                      setTemplate(id);
-                      setTab("policy");
-                      const nonPolicy = latestFiles.current.filter((entry) => entry.role !== "policy");
-                      const nextFiles: WorkspaceEntry[] = [
-                        { path: DEFAULT_PATHS.policy, role: "policy", content: tpl.yaml, enabled: true },
-                        ...nonPolicy,
-                      ];
-                      const empty = new Set<string>();
-                      setFiles(nextFiles);
-                      setActivePaths((prev) => ({ ...prev, policy: DEFAULT_PATHS.policy }));
-                      setDisabledPolicies(empty);
-                      applyFiles(nextFiles, empty);
-                    }}
-                  >
-                    <SelectTrigger aria-label={t("examples")} className="h-8 w-[190px] max-w-full text-xs">
-                      <SelectValue placeholder={t("examples")} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {TEMPLATES.map((tpl) => (
-                        <SelectItem key={tpl.id} value={tpl.id}>
-                          {tpl.title[lang]}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-8 gap-1.5 text-xs"
+                        data-testid="examples-menu"
+                        aria-label={t("examples")}
+                      >
+                        <FilePlus2 className="size-3.5" />
+                        <span>{t("examples")}</span>
+                        <ChevronDown className="size-3 opacity-70" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-72">
+                      <DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground">
+                        {t("addExampleHint")}
+                      </DropdownMenuLabel>
+                      <DropdownMenuSeparator />
+                      {TEMPLATES.map((tpl) => {
+                        const alreadyPresent = files.some(
+                          (entry) => entry.role === "policy" && entry.content.trim() === tpl.yaml.trim(),
+                        );
+                        return (
+                          <DropdownMenuItem key={tpl.id} onSelect={() => addExample(tpl)} className="gap-2 text-xs">
+                            <span className="min-w-0 flex-1 truncate">{tpl.title[lang]}</span>
+                            {alreadyPresent && <Check className="size-3.5 shrink-0 text-primary" aria-hidden />}
+                          </DropdownMenuItem>
+                        );
+                      })}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                   <Button size="sm" className="h-8" onClick={() => apply(latestFiles.current)}>
                     <Play />
                     {t("save")}

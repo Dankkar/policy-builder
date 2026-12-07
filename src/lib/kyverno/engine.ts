@@ -582,7 +582,7 @@ export function runEngine(input: EngineInput): EngineOutput {
           ? "warned"
           : !results.length
             ? "unmatched"
-            : results.every((r) => r.status === "error")
+            : results.some((r) => r.status === "error")
               ? "unknown"
               : "passed";
     return {

@@ -91,6 +91,113 @@ export const DICT = {
   toggleFileRail: l("Ẩn/hiện danh sách tệp", "Toggle file tabs"),
   fileRoleLabel: l("Loại tệp", "File type"),
   resizeEditor: l("Kéo để đổi độ rộng editor (nhấp đúp để đặt lại)", "Drag to resize editor (double-click to reset)"),
+  modeLearn: l("Học", "Learn"),
+  modeExpert: l("Chuyên gia", "Expert"),
+  modeAria: l("Chế độ", "Mode"),
+
+  // Shared header & workspace navigation
+  appTabAria: l("Chuyển không gian làm việc", "Switch workspace"),
+  appTabKyverno: l("Kyverno Policy", "Kyverno Policy"),
+  appTabK8s: l("Học Kubernetes", "Learn Kubernetes"),
+  k8sTitle: l("Kubernetes Studio", "Kubernetes Studio"),
+  k8sTagline: l(
+    "Chỉnh YAML, chạy thao tác trên cluster và xem Control Plane, Pod, Service trong không gian 3D",
+    "Edit YAML, run cluster actions, and watch Control Plane, Pods, and Services in 3D",
+  ),
+
+  // K8s Studio editor & toolbar
+  k8sTab_manifests: l("Manifests", "Manifests"),
+  k8sTab_nodes: l("Cluster / Nodes", "Cluster / Nodes"),
+  k8sHint_manifests: l(
+    "Dán hoặc sửa manifest Kubernetes, ngăn cách từng tài nguyên bằng ---.",
+    "Paste or edit Kubernetes manifests, separated by ---.",
+  ),
+  k8sHint_nodes: l(
+    "Khai báo Node, tài nguyên CPU/RAM, label và taint của cluster.",
+    "Declare Nodes, CPU/RAM capacity, labels, and taints for the cluster.",
+  ),
+  k8sTryKyverno: l("Thử với Kyverno", "Try in Kyverno"),
+  k8sPreset: l("Kịch bản mẫu", "Scenario preset"),
+  k8sCollapseEditor: l("Thu gọn editor", "Collapse editor"),
+  k8sOpenEditor: l("Mở editor", "Open editor"),
+  k8sWidth: l("Độ rộng", "Width"),
+  k8sEditorWidthAria: l("Độ rộng editor", "Editor width"),
+  k8sReset: l("Reset", "Reset"),
+
+  // K8s Studio lessons & challenge
+  k8sLessonsAria: l("Danh sách bài học Kubernetes", "Kubernetes lessons"),
+  k8sLessonGuide: l("Hướng dẫn bài học", "Lesson guide"),
+  k8sConcepts: l("Khái niệm chính", "Key concepts"),
+  k8sSteps: l("Các bước thực hành", "Interactive steps"),
+  k8sChallenge: l("Thử thách", "Challenge"),
+  k8sPassed: l("Đạt", "Passed"),
+  k8sNotPassed: l("Chưa đạt", "Not passed"),
+  k8sHint: l("Gợi ý", "Hint"),
+  k8sHideHint: l("Ẩn gợi ý", "Hide hint"),
+  k8sApplySolution: l("Áp dụng đáp án", "Apply solution"),
+  k8sResetScenario: l("Reset kịch bản", "Reset scenario"),
+  k8sProgress: l("Hoàn thành", "Completed"),
+
+  // K8s cluster health & quick actions
+  k8sPodsRunning: l("Pod Running", "Running Pods"),
+  k8sPodsPending: l("Pending", "Pending"),
+  k8sPodsError: l("Lỗi", "Error"),
+  k8sNodesReady: l("Node Ready", "Ready Nodes"),
+  k8sServicesReady: l("Service có Endpoints", "Services w/ Endpoints"),
+  k8sQuickActions: l("Thao tác nhanh", "Quick actions"),
+  "k8sAct_apply-trace": l("Chạy luồng apply", "Trace apply"),
+  "k8sAct_kill-pod": l("Xóa 1 Pod", "Kill a Pod"),
+  "k8sAct_scale-up": l("Scale +1", "Scale +1"),
+  "k8sAct_scale-down": l("Scale -1", "Scale -1"),
+  "k8sAct_rolling-update": l("Rolling Update", "Rolling Update"),
+  "k8sAct_send-request": l("Gửi HTTP request", "Send HTTP request"),
+  "k8sAct_pod-traffic": l("Thử lưu lượng Pod", "Test Pod traffic"),
+  "k8sAct_drain-node": l("Drain Node", "Drain Node"),
+  "k8sAct_uncordon-node": l("Uncordon Node", "Uncordon Node"),
+  "k8sAct_check-rbac": l("Kiểm tra RBAC", "Check RBAC"),
+
+  // K8s active trace banner
+  k8sTraceOk: l("Thành công", "Succeeded"),
+  k8sTraceBlocked: l("Bị chặn / Lỗi", "Blocked / Error"),
+  k8sTraceClear: l("Đóng", "Dismiss"),
+
+  // K8s 3D scene & legend
+  k8sCluster3d: l("Cluster 3D", "3D Cluster"),
+  k8sFitView: l("Tổng quan", "Fit view"),
+  k8sSceneHint: l(
+    "Kéo để xoay · cuộn để zoom · kéo chuột phải để di chuyển · bấm khối để xem chi tiết",
+    "Drag to orbit · scroll to zoom · right-drag to pan · click a block to inspect",
+  ),
+  k8sLgRunning: l("Running", "Running"),
+  k8sLgPending: l("Pending", "Pending"),
+  k8sLgError: l("Lỗi", "Error"),
+  k8sLgService: l("Service", "Service"),
+  k8sLgIngress: l("Ingress", "Ingress"),
+  k8sLgConfig: l("ConfigMap / Secret / PVC", "ConfigMap / Secret / PVC"),
+
+  // K8s inspector, resource list & events
+  k8sResourcesTab: l("Tài nguyên", "Resources"),
+  k8sEventsTab: l("Nhật ký sự kiện", "Events / Timeline"),
+  k8sBottomTabAria: l("Chuyển danh sách tài nguyên và nhật ký sự kiện", "Switch resources and events"),
+  k8sNoEvents: l("Chưa có sự kiện nào.", "No events recorded yet."),
+  k8sNoResources: l("Chưa có tài nguyên nào trong cluster.", "No resources in the cluster."),
+  k8sNodeCapacity: l("Tài nguyên Node", "Node capacity"),
+  k8sNodeCordoned: l("Cordoned (không nhận Pod mới)", "Cordoned (unschedulable)"),
+  k8sNodeSchedulable: l("Sẵn sàng nhận Pod", "Schedulable"),
+  k8sLabels: l("Labels", "Labels"),
+  k8sTaints: l("Taints", "Taints"),
+  k8sOwners: l("Quản lý bởi", "Owners"),
+  k8sSelector: l("Selector", "Selector"),
+  k8sEndpoints: l("Endpoints", "Endpoints"),
+  k8sNoEndpoints: l("Chưa có Endpoint nào khớp selector", "No Endpoints match selector"),
+  k8sMounts: l("Tham chiếu ConfigMap / Secret / PVC", "ConfigMap / Secret / PVC refs"),
+  k8sRequests: l("Requests", "Requests"),
+  k8sRouting: l("Định tuyến", "Routing"),
+  k8sRules: l("Quy tắc", "Rules"),
+  k8sPodsOnNode: l("Pod đang chạy", "Scheduled Pods"),
+  k8sUnscheduled: l("Chưa lập lịch", "Unscheduled"),
+  k8sTraceEventBadge: l("Mô phỏng", "Trace"),
+  k8sWarnings: l("Lưu ý từ mô phỏng", "Simulation notes"),
 } as const;
 
 export type DictKey = keyof typeof DICT;

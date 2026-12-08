@@ -1,6 +1,7 @@
-import type { L, Lang, Mode } from "@/lib/kyverno/types";
+import type { L, Lang } from "@/lib/kyverno/types";
 
-export type { L, Lang, Mode };
+export type Mode = "learn" | "expert";
+export type { L, Lang };
 
 export type K8sSource = "manifests" | "nodes";
 

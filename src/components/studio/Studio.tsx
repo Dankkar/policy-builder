@@ -1,7 +1,7 @@
 import { ClientOnly } from "@tanstack/react-router";
 import { Check, Play, PanelLeft, PanelLeftClose, PanelLeftOpen, Database, Server, Globe, BarChart3, Boxes, RotateCcw, FolderOpen, Download, Upload, ChevronDown, FileCode2, FilePlus2, Search, ShieldCheck } from "lucide-react";
 import { workloadIcon } from "@/lib/kyverno/workload-icon";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { makeT, type DictKey } from "@/lib/i18n";
@@ -89,9 +89,11 @@ const mostSevere = (resources: ResourceResult[]): string | null => {
 interface Props {
   lang: Lang;
   onLang: (lang: Lang) => void;
+  headerNav?: ReactNode;
+  importedResources?: { yaml: string; request: number } | null;
 }
 
-export function Studio({ lang, onLang }: Props) {
+export function Studio({ lang, onLang, headerNav, importedResources = null }: Props) {
   const t = useMemo(() => makeT(lang), [lang]);
   const mainRef = useRef<HTMLElement>(null);
   const [files, setFiles] = useState<WorkspaceEntry[]>(() => createDefaultWorkspace(INITIAL));
@@ -127,6 +129,7 @@ export function Studio({ lang, onLang }: Props) {
   const folderInput = useRef<HTMLInputElement>(null);
   const importContents = useRef(new Map<string, string>());
   const wsInput = useRef<HTMLInputElement>(null);
+  const lastImportedReq = useRef(0);
   const latestFiles = useRef(files);
   latestFiles.current = files;
 
@@ -254,6 +257,23 @@ export function Studio({ lang, onLang }: Props) {
     return true;
   };
   const apply = (nextFiles: WorkspaceEntry[]) => applyFiles(nextFiles, disabledPolicies);
+  const applyLatest = useRef(apply);
+  applyLatest.current = apply;
+  useEffect(() => {
+    if (!importedResources || importedResources.request === lastImportedReq.current) return;
+    lastImportedReq.current = importedResources.request;
+    const targetPath = "k8s-studio-manifests.yaml";
+    const nextFiles = applyImportReview(
+      latestFiles.current,
+      [{ path: targetPath, role: "resources", content: importedResources.yaml }],
+      { replaceUntouchedDefaults: true, defaults: DEFAULT_FILES },
+    );
+    setFiles(nextFiles);
+    setActivePaths((prev) => ({ ...prev, resources: targetPath }));
+    setTab("resources");
+    setEditorOpen(true);
+    applyLatest.current(nextFiles);
+  }, [importedResources]);
   const togglePolicy = (key: string) => {
     const next = new Set(disabledPolicies);
     if (next.has(key)) next.delete(key);
@@ -383,6 +403,7 @@ export function Studio({ lang, onLang }: Props) {
             <ShieldCheck className="size-4 shrink-0 text-primary" aria-hidden />
             <h1 className="truncate text-sm font-semibold tracking-tight text-foreground">Kyverno Policy Studio</h1>
           </div>
+          {headerNav}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button size="sm" variant="outline" className="h-8 gap-1.5" data-testid="workspace-menu">

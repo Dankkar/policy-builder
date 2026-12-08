@@ -1,0 +1,629 @@
+[
+  {
+    "id": "control-plane",
+    "order": 1,
+    "title": {
+      "vi": "Control Plane & vòng đời lệnh apply",
+      "en": "Control Plane & apply lifecycle"
+    },
+    "subtitle": {
+      "vi": "API Server → etcd → Controller Manager → Scheduler → Kubelet",
+      "en": "API Server → etcd → Controller Manager → Scheduler → Kubelet"
+    },
+    "overview": {
+      "vi": "Khi gửi manifest lên cluster, API Server kiểm tra và lưu vào etcd. Controller Manager tạo đủ Pod theo replicas, Scheduler chọn Node còn tài nguyên, rồi Kubelet khởi chạy container trên Node đó.",
+      "en": "When you apply a manifest, the API Server validates and stores it in etcd. The Controller Manager creates Pods to match replicas, the Scheduler picks Nodes with free capacity, and Kubelet starts the containers."
+    },
+    "concepts": [
+      {
+        "term": "API Server",
+        "explain": {
+          "vi": "Cổng vào duy nhất của Control Plane: nhận manifest, kiểm tra hợp lệ và ghi trạng thái vào etcd.",
+          "en": "The single entry point to the Control Plane: validates manifests and persists state in etcd."
+        }
+      },
+      {
+        "term": "etcd",
+        "explain": {
+          "vi": "Kho lưu trữ trạng thái mong muốn và trạng thái hiện tại của toàn cluster.",
+          "en": "Key-value store holding desired and observed state for the entire cluster."
+        }
+      },
+      {
+        "term": "Controller Manager",
+        "explain": {
+          "vi": "Liên tục đối chiếu trạng thái thực tế với manifest, rồi tạo hoặc xóa tài nguyên cho khớp.",
+          "en": "Continuously reconciles actual state against manifests by creating or removing resources."
+        }
+      },
+      {
+        "term": "Scheduler & Kubelet",
+        "explain": {
+          "vi": "Scheduler gán Pod vào Node phù hợp; Kubelet chạy trên mỗi Node để tải image và giữ container hoạt động.",
+          "en": "The Scheduler binds Pods to fitting Nodes; Kubelet runs on each Node to pull images and keep containers running."
+        }
+      }
+    ],
+    "steps": [
+      {
+        "title": {
+          "vi": "Theo dõi vòng đời apply",
+          "en": "Trace the apply lifecycle"
+        },
+        "body": {
+          "vi": "Bấm Chạy luồng apply để xem yêu cầu đi từ API Server qua etcd, Controller Manager, Scheduler đến Pod trên Node.",
+          "en": "Click Trace apply flow to watch the request move from API Server through etcd, Controller Manager, and Scheduler onto a Node."
+        },
+        "action": "apply-trace",
+        "actionLabel": {
+          "vi": "Chạy luồng apply",
+          "en": "Trace apply flow"
+        }
+      },
+      {
+        "title": {
+          "vi": "Xem phân bổ Pod trên 2 Node",
+          "en": "Inspect Pod placement across 2 Nodes"
+        },
+        "body": {
+          "vi": "Bấm vào từng Pod web trên worker-1 và worker-2 để xem label, requests và liên kết với Service web-svc.",
+          "en": "Click each web Pod on worker-1 and worker-2 to inspect its labels, requests, and link to Service web-svc."
+        }
+      },
+      {
+        "title": {
+          "vi": "Tăng replicas lên 3",
+          "en": "Scale replicas to 3"
+        },
+        "body": {
+          "vi": "Sửa replicas: 2 thành replicas: 3 trong Deployment web rồi bấm Lưu & chạy, hoặc bấm Tăng replica (+1).",
+          "en": "Change replicas: 2 to replicas: 3 in Deployment web and save, or click Scale up."
+        },
+        "action": "scale-up",
+        "actionLabel": {
+          "vi": "Tăng replica (+1)",
+          "en": "Scale up (+1)"
+        }
+      },
+      {
+        "title": {
+          "vi": "Xác nhận trạng thái trên cluster",
+          "en": "Confirm cluster state"
+        },
+        "body": {
+          "vi": "Xem Scheduler đặt Pod thứ ba lên Node ít tải hơn và web-svc tự cập nhật đủ 3 Endpoints.",
+          "en": "Verify the Scheduler places the third Pod on the less loaded Node and web-svc updates to 3 Endpoints."
+        }
+      }
+    ],
+    "goal": {
+      "vi": "Tăng Deployment web lên replicas: 3 và áp dụng để có 3 Pod Running trên cluster.",
+      "en": "Scale Deployment web to replicas: 3 and apply so 3 Running Pods exist across the cluster."
+    },
+    "hint": {
+      "vi": "Đổi spec.replicas của Deployment web từ 2 thành 3 rồi bấm Lưu & chạy (Ctrl/⌘ + S), hoặc bấm Tăng replica (+1).",
+      "en": "Change spec.replicas on Deployment web from 2 to 3 and click Save & run (Ctrl/⌘ + S), or use the Scale up button."
+    },
+    "actions": ["apply-trace", "scale-up", "scale-down"]
+  },
+  {
+    "id": "workloads",
+    "order": 2,
+    "title": {
+      "vi": "Deployment, ReplicaSet & tự hồi phục",
+      "en": "Deployment, ReplicaSet & self-healing"
+    },
+    "subtitle": {
+      "vi": "Khác biệt giữa Deployment và Pod độc lập khi gặp sự cố",
+      "en": "Self-healing Deployments vs standalone Pods"
+    },
+    "overview": {
+      "vi": "Deployment quản lý ReplicaSet để giữ đủ số Pod mong muốn và cập nhật image theo từng bước. Ngược lại, Pod tạo trực tiếp không có controller giám sát nên khi dừng sẽ không tự tạo lại.",
+      "en": "A Deployment manages a ReplicaSet to keep the desired Pod count running and roll out new images. A standalone Pod has no controller watching it, so once killed it never comes back."
+    },
+    "concepts": [
+      {
+        "term": "Pod",
+        "explain": {
+          "vi": "Đơn vị chạy nhỏ nhất chứa một hoặc nhiều container. Pod chạy độc lập không tự hồi phục khi bị xóa.",
+          "en": "The smallest runnable unit holding one or more containers. A standalone Pod is not recreated if terminated."
+        }
+      },
+      {
+        "term": "ReplicaSet",
+        "explain": {
+          "vi": "Giữ đúng số bản sao Pod khớp selector; khi một Pod ngừng chạy, ReplicaSet tạo Pod thay thế ngay.",
+          "en": "Maintains the target number of Pods matching a selector and creates a replacement whenever one disappears."
+        }
+      },
+      {
+        "term": "Deployment",
+        "explain": {
+          "vi": "Quản lý vòng đời ReplicaSet, hỗ trợ tăng giảm replicas và rolling update sang image mới.",
+          "en": "Manages ReplicaSets declaratively, supporting scaling and rolling updates to a new image."
+        }
+      }
+    ],
+    "steps": [
+      {
+        "title": {
+          "vi": "Xóa thử một Pod của Deployment api",
+          "en": "Kill a Pod owned by Deployment api"
+        },
+        "body": {
+          "vi": "Bấm Xóa Pod để mô phỏng sự cố: Controller Manager phát hiện thiếu bản sao và tạo Pod thay thế.",
+          "en": "Click Kill Pod to simulate a crash: the Controller Manager detects the missing replica and schedules a replacement."
+        },
+        "action": "kill-pod",
+        "actionLabel": {
+          "vi": "Xóa Pod",
+          "en": "Kill Pod"
+        }
+      },
+      {
+        "title": {
+          "vi": "Đối chiếu với Pod độc lập debug-pod",
+          "en": "Compare with standalone debug-pod"
+        },
+        "body": {
+          "vi": "Chọn debug-pod trong cảnh 3D rồi bấm Xóa Pod. Vì không có ReplicaSet giám sát nên debug-pod dừng hẳn.",
+          "en": "Select debug-pod in the 3D scene and click Kill Pod. Without a ReplicaSet watching it, debug-pod terminates permanently."
+        }
+      },
+      {
+        "title": {
+          "vi": "Tăng api lên 3 bản sao",
+          "en": "Scale api to 3 replicas"
+        },
+        "body": {
+          "vi": "Sửa replicas thành 3 trong YAML rồi bấm Lưu & chạy, hoặc bấm Tăng replica (+1).",
+          "en": "Set replicas to 3 in YAML and save, or click Scale up."
+        },
+        "action": "scale-up",
+        "actionLabel": {
+          "vi": "Tăng replica (+1)",
+          "en": "Scale up (+1)"
+        }
+      },
+      {
+        "title": {
+          "vi": "Cập nhật image lên app:v2",
+          "en": "Roll out image app:v2"
+        },
+        "body": {
+          "vi": "Đổi image: app:v1 thành image: app:v2 trong Deployment api rồi bấm Lưu & chạy, hoặc bấm Rolling update.",
+          "en": "Change image: app:v1 to image: app:v2 in Deployment api and save, or click Rolling update."
+        },
+        "action": "rolling-update",
+        "actionLabel": {
+          "vi": "Rolling update",
+          "en": "Rolling update"
+        }
+      }
+    ],
+    "goal": {
+      "vi": "Deployment api có ít nhất 3 Pod Running và tất cả đều chạy image app:v2.",
+      "en": "Deployment api has at least 3 Running Pods and all of them use image app:v2."
+    },
+    "hint": {
+      "vi": "Sửa replicas: 3 và image: app:v2 trong Deployment api rồi bấm Lưu & chạy, hoặc bấm Tăng replica (+1) và Rolling update.",
+      "en": "Set replicas: 3 and image: app:v2 on Deployment api and save, or use Scale up and Rolling update."
+    },
+    "actions": ["kill-pod", "scale-up", "scale-down", "rolling-update"]
+  },
+  {
+    "id": "networking",
+    "order": 3,
+    "title": {
+      "vi": "Ingress, Service & Endpoints",
+      "en": "Ingress, Service & Endpoints"
+    },
+    "subtitle": {
+      "vi": "Định tuyến HTTP vào Pod và sửa lỗi lệch selector",
+      "en": "Routing HTTP traffic to Pods and fixing selector mismatches"
+    },
+    "overview": {
+      "vi": "Ingress nhận request HTTP theo host và path rồi chuyển tới Service. Service chỉ đưa Pod vào danh sách Endpoints khi selector khớp với label của Pod đang Running.",
+      "en": "Ingress routes HTTP requests by host and path to a Service. The Service only adds a Running Pod to its Endpoints when its selector matches the Pod's labels."
+    },
+    "concepts": [
+      {
+        "term": "Service",
+        "explain": {
+          "vi": "Tạo địa chỉ ổn định trước nhóm Pod; tự cân bằng tải tới các Pod khớp selector.",
+          "en": "Provides a stable virtual address in front of a set of Pods matched by its selector."
+        }
+      },
+      {
+        "term": "Endpoints",
+        "explain": {
+          "vi": "Danh sách các Pod Running đang nhận lưu lượng từ Service. Khi lệch selector, Endpoints rỗng và Service trả về 503.",
+          "en": "The list of Running Pods backing a Service. A selector mismatch leaves Endpoints empty and triggers 503."
+        }
+      },
+      {
+        "term": "Ingress",
+        "explain": {
+          "vi": "Định tuyến lưu lượng HTTP từ ngoài cluster vào Service theo host (shop.local) và path (/shop).",
+          "en": "Routes external HTTP traffic to a backend Service based on host (shop.local) and path (/shop)."
+        }
+      }
+    ],
+    "steps": [
+      {
+        "title": {
+          "vi": "Gửi HTTP request tới /shop",
+          "en": "Send an HTTP request to /shop"
+        },
+        "body": {
+          "vi": "Bấm Gửi HTTP request: request đi qua shop-ingress tới shop-svc rồi báo lỗi 503 vì chưa có Endpoints.",
+          "en": "Click Send HTTP request: traffic reaches shop-ingress and shop-svc, then fails with 503 because there are no Endpoints."
+        },
+        "action": "send-request",
+        "actionLabel": {
+          "vi": "Gửi HTTP request",
+          "en": "Send HTTP request"
+        }
+      },
+      {
+        "title": {
+          "vi": "Đối chiếu selector với label Pod",
+          "en": "Compare selector with Pod labels"
+        },
+        "body": {
+          "vi": "Xem Service shop-svc đang đặt selector app: shop-v2, trong khi Pod của Deployment shop mang label app: shop.",
+          "en": "Inspect Service shop-svc: its selector is app: shop-v2, while Pods from Deployment shop carry label app: shop."
+        }
+      },
+      {
+        "title": {
+          "vi": "Sửa selector và gửi lại request",
+          "en": "Fix the selector and retry"
+        },
+        "body": {
+          "vi": "Đổi selector của shop-svc thành app: shop, bấm Lưu & chạy, rồi bấm Gửi lại HTTP request để thấy request đi tới được Pod.",
+          "en": "Change shop-svc's selector to app: shop, click Save & run, then send the HTTP request again to see traffic reach a Pod."
+        },
+        "action": "send-request",
+        "actionLabel": {
+          "vi": "Gửi lại HTTP request",
+          "en": "Retry HTTP request"
+        }
+      }
+    ],
+    "goal": {
+      "vi": "Sửa selector của Service shop-svc để có ít nhất 2 Endpoints là Pod Running.",
+      "en": "Fix Service shop-svc's selector so it has at least 2 healthy Running Pod Endpoints."
+    },
+    "hint": {
+      "vi": "Trong Service shop-svc, đổi spec.selector.app từ shop-v2 thành shop cho khớp label của Pod shop, rồi bấm Lưu & chạy.",
+      "en": "In Service shop-svc, change spec.selector.app from shop-v2 to shop to match the shop Pod label, then click Save & run."
+    },
+    "actions": ["send-request", "apply-trace"],
+    "httpCheck": {
+      "host": "shop.local",
+      "path": "/shop",
+      "serviceFallback": "shop-svc"
+    }
+  },
+  {
+    "id": "scheduling",
+    "order": 4,
+    "title": {
+      "vi": "Lập lịch Pod, CPU/RAM & taint",
+      "en": "Pod Scheduling, CPU/RAM & Taints"
+    },
+    "subtitle": {
+      "vi": "nodeSelector, requests/limits và taint/toleration trên Node GPU",
+      "en": "nodeSelector, requests/limits, and taint/toleration on a GPU Node"
+    },
+    "overview": {
+      "vi": "Scheduler chọn Node theo tài nguyên còn trống (so với requests), nodeSelector và quy tắc taint/toleration. Vì worker-2 có taint dedicated=gpu:NoSchedule nên ml-worker đang ở trạng thái Pending.",
+      "en": "The Scheduler places Pods using available requests capacity, nodeSelector labels, and taint/toleration rules. Because worker-2 has taint dedicated=gpu:NoSchedule, ml-worker starts Pending."
+    },
+    "concepts": [
+      {
+        "term": "requests & limits",
+        "explain": {
+          "vi": "requests là mức CPU/RAM Scheduler đặt chỗ khi lập lịch; limits là trần tài nguyên container được dùng.",
+          "en": "requests reserve CPU/RAM for scheduling; limits cap the maximum resources a container can consume."
+        }
+      },
+      {
+        "term": "nodeSelector",
+        "explain": {
+          "vi": "Giới hạn Pod chỉ chạy trên các Node có đủ label yêu cầu.",
+          "en": "Restricts a Pod to Nodes carrying all required labels."
+        }
+      },
+      {
+        "term": "taint & toleration",
+        "explain": {
+          "vi": "Node gắn taint để không nhận các Pod thường; Scheduler chỉ gán Pod vào Node đó khi Pod khai báo toleration khớp.",
+          "en": "A Node taint repels Pods unless the Pod declares a matching toleration."
+        }
+      },
+      {
+        "term": "Cordoned",
+        "explain": {
+          "vi": "Khi đánh dấu Node là unschedulable (cordon/drain), Scheduler ngừng xếp Pod mới lên Node đó để bảo trì.",
+          "en": "When a Node is marked unschedulable (cordoned/drained), the Scheduler stops placing new Pods on it."
+        }
+      }
+    ],
+    "steps": [
+      {
+        "title": {
+          "vi": "Xem lý do ml-worker ở trạng thái Pending",
+          "en": "Inspect why ml-worker is Pending"
+        },
+        "body": {
+          "vi": "Bấm vào Pod ml-worker đang ở khu Pending để xem sự kiện FailedScheduling: worker-2 khớp label accelerator: gpu nhưng có taint dedicated=gpu:NoSchedule.",
+          "en": "Click the Pending ml-worker Pod to read the FailedScheduling event: worker-2 matches accelerator: gpu but carries taint dedicated=gpu:NoSchedule."
+        }
+      },
+      {
+        "title": {
+          "vi": "Thêm tolerations vào Deployment ml-worker",
+          "en": "Add tolerations to Deployment ml-worker"
+        },
+        "body": {
+          "vi": "Trong spec.template.spec của ml-worker, thêm tolerations với key: dedicated, operator: Equal, value: gpu, effect: NoSchedule rồi bấm Lưu & chạy.",
+          "en": "Under ml-worker's spec.template.spec, add tolerations for key: dedicated, operator: Equal, value: gpu, effect: NoSchedule, then click Save & run."
+        }
+      },
+      {
+        "title": {
+          "vi": "Quan sát CPU/RAM trên worker-2",
+          "en": "Watch CPU/RAM bars on worker-2"
+        },
+        "body": {
+          "vi": "Khi ml-worker chuyển sang Running trên worker-2, thanh CPU/RAM của worker-2 tăng lên 1000m/1024Mi và số Pod Pending về 0.",
+          "en": "Once ml-worker is Running on worker-2, worker-2's CPU/RAM bars reflect 1000m/1024Mi used and Pending Pods drop to 0."
+        },
+        "action": "apply-trace",
+        "actionLabel": {
+          "vi": "Chạy luồng apply",
+          "en": "Trace apply flow"
+        }
+      },
+      {
+        "title": {
+          "vi": "Thử bảo trì Node bằng Drain / Uncordon",
+          "en": "Try Drain / Uncordon maintenance"
+        },
+        "body": {
+          "vi": "Bấm Drain Node để chuyển Node sang Cordoned và xem Scheduler ngừng xếp Pod mới, sau đó bấm Uncordon Node để mở lại.",
+          "en": "Click Drain Node to cordon a Node and see the Scheduler stop placing new Pods on it, then click Uncordon Node to re-enable it."
+        },
+        "action": "drain-node",
+        "actionLabel": {
+          "vi": "Drain Node",
+          "en": "Drain Node"
+        }
+      }
+    ],
+    "goal": {
+      "vi": "Thêm tolerations khớp cho ml-worker để Pod ml-worker chuyển sang Running trên worker-2 và không còn Pod Pending.",
+      "en": "Add matching tolerations to ml-worker so it runs on worker-2 with 0 Pending Pods."
+    },
+    "hint": {
+      "vi": "Giữ nguyên taint trên worker-2; thêm khối tolerations (key: dedicated, operator: Equal, value: gpu, effect: NoSchedule) vào spec.template.spec của ml-worker rồi bấm Lưu & chạy.",
+      "en": "Keep the taint on worker-2; add tolerations (key: dedicated, operator: Equal, value: gpu, effect: NoSchedule) to ml-worker's spec.template.spec and save."
+    },
+    "actions": ["drain-node", "uncordon-node", "apply-trace"]
+  },
+  {
+    "id": "config-storage",
+    "order": 5,
+    "title": {
+      "vi": "ConfigMap, Secret & PVC",
+      "en": "ConfigMap, Secret & PVC"
+    },
+    "subtitle": {
+      "vi": "Tách cấu hình, dữ liệu nhạy cảm và lưu trữ bền vững khỏi container",
+      "en": "Decoupling configuration, secrets, and persistent storage from containers"
+    },
+    "overview": {
+      "vi": "Pod orders cần ConfigMap orders-config, Secret orders-secret và PVC orders-data để khởi động. Vì thiếu orders-config, cả 2 Pod đang báo lỗi CreateContainerConfigError.",
+      "en": "The orders Pods mount ConfigMap orders-config, Secret orders-secret, and PVC orders-data. Because orders-config is missing, both Pods fail with CreateContainerConfigError."
+    },
+    "concepts": [
+      {
+        "term": "ConfigMap",
+        "explain": {
+          "vi": "Lưu biến môi trường hoặc tệp cấu hình không nhạy cảm, tách biệt với image container.",
+          "en": "Stores non-sensitive environment variables or config files separately from container images."
+        }
+      },
+      {
+        "term": "Secret",
+        "explain": {
+          "vi": "Lưu mật khẩu, token hoặc chứng chỉ cần bảo vệ khi gắn vào Pod.",
+          "en": "Holds sensitive values such as passwords, tokens, or certificates mounted into Pods."
+        }
+      },
+      {
+        "term": "PVC",
+        "explain": {
+          "vi": "PersistentVolumeClaim yêu cầu dung lượng lưu trữ bền vững, giữ nguyên dữ liệu kể cả khi Pod khởi động lại hoặc bị thay thế.",
+          "en": "PersistentVolumeClaim requests durable storage whose data survives Pod restarts and replacements."
+        }
+      }
+    ],
+    "steps": [
+      {
+        "title": {
+          "vi": "Xem nguyên nhân CreateContainerConfigError",
+          "en": "Inspect CreateContainerConfigError"
+        },
+        "body": {
+          "vi": "Bấm vào một Pod orders màu đỏ: orders-secret và orders-data đã có sẵn, chỉ thiếu ConfigMap orders-config.",
+          "en": "Click a red orders Pod: orders-secret and orders-data are resolved, while ConfigMap orders-config is missing."
+        }
+      },
+      {
+        "title": {
+          "vi": "Tạo ConfigMap orders-config",
+          "en": "Create ConfigMap orders-config"
+        },
+        "body": {
+          "vi": "Thêm một ConfigMap với metadata.name: orders-config trong namespace default vào cuối manifest (ngăn bằng ---) rồi bấm Lưu & chạy.",
+          "en": "Append a kind: ConfigMap named orders-config in namespace default to the manifests and click Save & run."
+        },
+        "action": "apply-trace",
+        "actionLabel": {
+          "vi": "Chạy luồng apply",
+          "en": "Trace apply flow"
+        }
+      },
+      {
+        "title": {
+          "vi": "Thử tự hồi phục cùng PVC",
+          "en": "Test self-healing with PVC"
+        },
+        "body": {
+          "vi": "Sau khi 2 Pod orders chuyển sang Running, bấm Xóa Pod để thấy Pod thay thế vẫn gắn đúng PVC orders-data.",
+          "en": "Once both orders Pods are Running, click Kill Pod to verify the replacement Pod reattaches to PVC orders-data."
+        },
+        "action": "kill-pod",
+        "actionLabel": {
+          "vi": "Xóa Pod",
+          "en": "Kill Pod"
+        }
+      }
+    ],
+    "goal": {
+      "vi": "Khai báo ConfigMap orders-config trong namespace default để orders có 2 Pod Running và không còn Pod lỗi hay Pending.",
+      "en": "Define ConfigMap orders-config in namespace default so orders has 2 Running Pods and 0 Error/Pending Pods."
+    },
+    "hint": {
+      "vi": "Thêm đoạn YAML ngăn bằng --- gồm apiVersion: v1, kind: ConfigMap, metadata: { name: orders-config, namespace: default } và mục data, rồi bấm Lưu & chạy.",
+      "en": "Add a YAML document after --- with apiVersion: v1, kind: ConfigMap, metadata: { name: orders-config, namespace: default } and a data map, then save."
+    },
+    "actions": ["apply-trace", "kill-pod"]
+  },
+  {
+    "id": "security",
+    "order": 6,
+    "title": {
+      "vi": "NetworkPolicy & RBAC",
+      "en": "NetworkPolicy & RBAC"
+    },
+    "subtitle": {
+      "vi": "Kiểm soát lưu lượng mạng, quyền gọi API và chuyển sang thử với Kyverno",
+      "en": "Controlling pod traffic, API permissions, and bridging to Kyverno"
+    },
+    "overview": {
+      "vi": "NetworkPolicy giới hạn kết nối giữa các Pod, còn RBAC kiểm soát ServiceAccount nào được gọi API Server. Hiện deny-all đang chặn frontend gọi db-svc và ServiceAccount viewer chưa có RoleBinding tới pod-reader.",
+      "en": "NetworkPolicy restricts pod-to-pod traffic, while RBAC controls which ServiceAccounts can call the API Server. Right now deny-all blocks frontend from db-svc, and ServiceAccount viewer lacks a RoleBinding to pod-reader."
+    },
+    "concepts": [
+      {
+        "term": "NetworkPolicy",
+        "explain": {
+          "vi": "Tường lửa mức Pod. Khi một NetworkPolicy chọn Pod với policyTypes: [Ingress] mà không có rule mở, mọi kết nối vào Pod đó đều bị chặn.",
+          "en": "Pod-level firewall. Selecting a Pod with policyTypes: [Ingress] and empty ingress rules blocks all inbound connections."
+        }
+      },
+      {
+        "term": "ServiceAccount",
+        "explain": {
+          "vi": "Danh tính của workload trong namespace khi gửi yêu cầu tới API Server.",
+          "en": "Identity used by workloads in a namespace when authenticating to the API Server."
+        }
+      },
+      {
+        "term": "Role & RoleBinding",
+        "explain": {
+          "vi": "Role liệt kê quyền trên tài nguyên (ví dụ get pods); RoleBinding gán Role đó cho một ServiceAccount cụ thể.",
+          "en": "A Role defines permissions on resources (such as get pods); a RoleBinding grants that Role to a ServiceAccount."
+        }
+      },
+      {
+        "term": "Kyverno Policy",
+        "explain": {
+          "vi": "Kiểm tra, sửa tự động hoặc chặn manifest ngay lúc tạo trên API Server. Bấm Thử với Kyverno để kiểm thử bộ manifest này.",
+          "en": "Validates, mutates, or denies manifests at admission time on the API Server. Use Try in Kyverno to test these manifests."
+        }
+      }
+    ],
+    "steps": [
+      {
+        "title": {
+          "vi": "Thử lưu lượng frontend → db-svc",
+          "en": "Test frontend → db-svc traffic"
+        },
+        "body": {
+          "vi": "Bấm Thử lưu lượng Pod: NetworkPolicy deny-all chặn kết nối từ frontend tới db-svc.",
+          "en": "Click Test Pod traffic: NetworkPolicy deny-all blocks traffic from frontend to db-svc."
+        },
+        "action": "pod-traffic",
+        "actionLabel": {
+          "vi": "Thử lưu lượng Pod",
+          "en": "Test Pod traffic"
+        }
+      },
+      {
+        "title": {
+          "vi": "Kiểm tra quyền RBAC của viewer",
+          "en": "Check RBAC for viewer"
+        },
+        "body": {
+          "vi": "Bấm Kiểm tra RBAC: API Server từ chối quyền get pods vì ServiceAccount viewer chưa có RoleBinding.",
+          "en": "Click Check RBAC: the API Server denies get pods because ServiceAccount viewer has no RoleBinding."
+        },
+        "action": "check-rbac",
+        "actionLabel": {
+          "vi": "Kiểm tra RBAC",
+          "en": "Check RBAC"
+        }
+      },
+      {
+        "title": {
+          "vi": "Mở NetworkPolicy và thêm RoleBinding",
+          "en": "Allow ingress and add RoleBinding"
+        },
+        "body": {
+          "vi": "Thêm NetworkPolicy cho phép Pod mang label app: frontend gọi postgres (cổng 5432) và thêm RoleBinding gán Role pod-reader cho ServiceAccount viewer, rồi bấm Lưu & chạy.",
+          "en": "Add a NetworkPolicy allowing Pods with label app: frontend to reach postgres (port 5432), plus a RoleBinding binding ServiceAccount viewer to Role pod-reader, then save."
+        }
+      },
+      {
+        "title": {
+          "vi": "Chạy lại kiểm tra và thử với Kyverno",
+          "en": "Re-verify and open in Kyverno"
+        },
+        "body": {
+          "vi": "Bấm lại Thử lưu lượng Pod và Kiểm tra RBAC để xác nhận cả hai đều đạt, sau đó bấm Thử với Kyverno trên thanh công cụ để kiểm thử bằng Kyverno policy.",
+          "en": "Re-run Test Pod traffic and Check RBAC to confirm both pass, then click Try in Kyverno in the toolbar to test admission policies."
+        },
+        "action": "pod-traffic",
+        "actionLabel": {
+          "vi": "Thử lại lưu lượng",
+          "en": "Re-test traffic"
+        }
+      }
+    ],
+    "goal": {
+      "vi": "Cho phép Pod frontend gọi postgres bằng NetworkPolicy và thêm RoleBinding gán Role pod-reader cho ServiceAccount viewer.",
+      "en": "Allow frontend Pods to reach postgres via NetworkPolicy and add a RoleBinding granting Role pod-reader to ServiceAccount viewer."
+    },
+    "hint": {
+      "vi": "Thêm NetworkPolicy chọn app: postgres với ingress.from.podSelector.matchLabels: { app: frontend }, và RoleBinding trỏ subjects tới ServiceAccount viewer với roleRef là Role pod-reader.",
+      "en": "Add a NetworkPolicy selecting app: postgres with ingress.from.podSelector.matchLabels: { app: frontend }, and a RoleBinding linking ServiceAccount viewer to Role pod-reader."
+    },
+    "actions": ["pod-traffic", "check-rbac"],
+    "podTrafficCheck": {
+      "fromPodPrefix": "frontend",
+      "toService": "db-svc",
+      "namespace": "default"
+    },
+    "rbacCheck": {
+      "serviceAccount": "viewer",
+      "namespace": "default",
+      "verb": "get",
+      "resource": "pods"
+    }
+  }
+]
